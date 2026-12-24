@@ -7,6 +7,7 @@ import {
   getAllPurchasingHistory,
   getAllSellersForPurchasing,
   getSelleForPurchasingById,
+  getSellerTransactions,
   validateAndGetOldSellerData,
 } from "../../controllers/sellers/SellersController.js";
 import { superAdminAndAdminOnly } from "../../middleware/Auth.js";
@@ -21,6 +22,7 @@ sellerRouter.post("/validateAndGetOldSellerData", superAdminAndAdminOnly, valida
 sellerRouter.post("/addInStockAndGeneraeSellerData_OLD", superAdminAndAdminOnly, addInStockAndGeneraeSellerData_OLD);
 sellerRouter.post("/getAllPurchasingHistory", superAdminAndAdminOnly, getAllPurchasingHistory);
 sellerRouter.post("/deleteSellerBillAndReverseStock", superAdminAndAdminOnly, deleteSellerBillAndReverseStock);
+sellerRouter.get("/getSellerTransactions/:id", superAdminAndAdminOnly, getSellerTransactions);
 sellerRouter.post("/applyDiscountOnSellerAccount", superAdminAndAdminOnly, applyDiscountOnSellerAccount);
 
 export default sellerRouter;

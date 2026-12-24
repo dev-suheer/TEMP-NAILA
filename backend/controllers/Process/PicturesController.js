@@ -9,6 +9,7 @@ import { EmbroideryModel } from "../../models/Process/EmbroideryModel.js";
 import { setMongoose } from "../../utils/Mongoose.js";
 import { calculateAccountBalance } from "../../utils/accounting.js";
 import { buildDateRangeQuery, getPaginationParams } from "../../utils/Common.js";
+import { addEntries, removeEntries, LedgerType } from "../../services/AccountLedgerService.js";
 
 // Create a new picture document
 export const createPictureOrder = async (req, res, next) => {
@@ -77,7 +78,7 @@ export const createPictureOrder = async (req, res, next) => {
         };
         //DATA FOR CREDIT DEBIT HISTORY
 
-        const credit_debit_history_details = [
+        const ledgerEntries = [
           {
             date,
             particular: `S.N:${serial_No}/M.N:${Manual_No}/D.N:${design_no}`,
@@ -88,7 +89,7 @@ export const createPictureOrder = async (req, res, next) => {
         ];
 
         //Create Account Data
-        await PicruresAccountModel.create(
+        const [newAccount] = await PicruresAccountModel.create(
           [
             {
               partyName,
@@ -96,11 +97,11 @@ export const createPictureOrder = async (req, res, next) => {
               date,
               serial_No,
               virtual_account: virtualAccountData,
-              credit_debit_history: credit_debit_history_details,
             },
           ],
           { session }
         );
+        await addEntries(LedgerType.PICTURES, newAccount._id, ledgerEntries, { session });
       } else if (partyType === "oldParty") {
         // Create the new picture Order
         const newPictureOrder = await PicruresModel.create(
@@ -132,7 +133,7 @@ export const createPictureOrder = async (req, res, next) => {
         };
 
         //DATA FOR CREDIT DEBIT HISTORY
-        const credit_debit_history_details = {
+        const ledgerEntries = {
           date,
           particular: `S.N:${serial_No}/M.N:${Manual_No}/D.N:${design_no}`,
           credit: rate,
@@ -140,22 +141,19 @@ export const createPictureOrder = async (req, res, next) => {
           orderId: newPictureOrder[0]._id,
         };
 
-        (oldAccountData.virtual_account = virtualAccountData),
-          oldAccountData.credit_debit_history.push(
-            credit_debit_history_details
-          );
+        oldAccountData.virtual_account = virtualAccountData;
 
         oldAccountData.design_no = design_no;
         oldAccountData.date = date;
         oldAccountData.serial_No = serial_No;
 
         await oldAccountData.save({ session });
+        await addEntries(LedgerType.PICTURES, oldAccountData._id, [ledgerEntries], { session });
       }
-
-      res
-        .status(201)
-        .json({ success: true, message: "Picture order created successfully" });
     });
+    res
+      .status(201)
+      .json({ success: true, message: "Picture order created successfully" });
   } catch (error) {
     next(error);
   } finally {
@@ -214,15 +212,15 @@ export const deletePictureOrderById = async (req, res, next) => {
       };
 
       //   const ObjectId = new mongoose.Types.ObjectId(id);
-      (oldAccountData.virtual_account = virtualAccountData),
-      oldAccountData.credit_debit_history = oldAccountData.credit_debit_history.filter((item) => item.orderId !== id);
-       
+      oldAccountData.virtual_account = virtualAccountData;
+      await removeEntries(LedgerType.PICTURES, oldAccountData._id, { orderId: id }, { session });
+
       await oldAccountData.save({ session });
       await PicruresModel.findByIdAndDelete(id).session(session);
-      res
-        .status(200)
-        .json({ success: true, message: "Pictures order deleted successfully" });
     });
+    res
+      .status(200)
+      .json({ success: true, message: "Pictures order deleted successfully" });
   } catch (error) {
     next(error);
   } finally {

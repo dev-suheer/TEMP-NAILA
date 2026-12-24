@@ -20,35 +20,6 @@ const financialDetails = new mongoose.Schema({
     },
   });
   
-  const transaction_details = new mongoose.Schema({
-    date: {
-      type: String,
-      required: [true, "Date is required"],
-    },
-    particular: {
-      type: String,
-      required: [true, "Particular is required"],
-    },
-    debit: {
-      type: Number,
-      default:0
-    },
-    credit: {
-      type: Number,
-      default:0
-    },
-    balance: {
-      type: Number,
-      required: [true, "Balance value is required"],
-    },
-    orderId: {
-      type: String
-    },
-    bill_id: {
-      type: mongoose.Types.ObjectId
-    }
-  });
-
 const processBillsSchema = new mongoose.Schema(
   {
     process_Category: {
@@ -78,7 +49,7 @@ const processBillsSchema = new mongoose.Schema(
       required: [true, "Manual_No is required"],
     },
     virtual_account: financialDetails,
-    credit_debit_history: [transaction_details],
+    txn_seq: { type: Number, default: 0 },
   },
   { timestamps: true }
 );

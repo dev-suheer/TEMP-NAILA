@@ -21,6 +21,7 @@ import {
   toStitchType,
 } from "../../utils/Common.js";
 import { ProcessStep } from "../../utils/ProcessQuantity.js";
+import { addEntries, removeEntries, findEntry, LedgerType } from "../../services/AccountLedgerService.js";
 import { assertSkuFree, getSuitSku, toBPairSku } from "../../utils/SuitSku.js";
 
 const exactMatch = (value) => new RegExp(`^${escapeRegex(value)}$`, "i");
@@ -288,16 +289,15 @@ export const applyPackingPenalties = async ({
       total_balance: new_total_balance,
       status: new_status,
     };
-    account.credit_debit_history.push({
+    await account.save({ session });
+    const [entry] = await addEntries(LedgerType.PROCESS, account._id, [{
       date,
       particular: `B-Pair · S.N:${serial_No}/M.N:${Manual_No}/D.N:${design_no} · ${quantityNote} · ${party.penalty_amount}${additionalNote}`,
       debit: party.total_penalty,
       credit: 0,
       balance: new_total_balance,
       orderId: B_PAIR_PENALTY_ENTRY,
-    });
-    const entry = account.credit_debit_history[account.credit_debit_history.length - 1];
-    await account.save({ session });
+    }], { session });
 
     penalties.push({
       process_step: party.process_step,
@@ -322,7 +322,8 @@ export const reversePackingPenalties = async (penalties, session) => {
     const account = await processBillsModel
       .findById(penalty.account_id)
       .session(session);
-    const entry = account?.credit_debit_history.id(penalty.entry_id);
+    if (!account) continue;
+    const entry = await findEntry(LedgerType.PROCESS, account._id, { _id: penalty.entry_id }, { session });
     if (!entry) continue;
 
     const { new_total_debit, new_total_credit, new_total_balance, new_status } =
@@ -337,7 +338,7 @@ export const reversePackingPenalties = async (penalties, session) => {
       total_balance: new_total_balance,
       status: new_status,
     };
-    account.credit_debit_history.pull(entry._id);
+    await removeEntries(LedgerType.PROCESS, account._id, { _id: entry._id }, { session });
     await account.save({ session });
   }
 };

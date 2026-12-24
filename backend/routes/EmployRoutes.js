@@ -16,6 +16,7 @@ import {
   updateEmploye,
   updateOvertime,
 } from "../controllers/EmployController.js";
+import { listEntriesHandler, LedgerType } from "../services/AccountLedgerService.js";
 
 const employRouter = express.Router();
 
@@ -37,6 +38,11 @@ employRouter.post("/updateAttendanceData", superAdminOnly, updateAttendanceData)
 employRouter.post("/updateBulkAttendanceData", superAdminOnly, updateBulkAttendanceData);
 employRouter.get("/getAttendencedata", superAdminOnly, getAttendencedata);
 employRouter.post("/calculateSalary", superAdminOnly, calculateSalary);
+employRouter.get(
+  "/getEmployeeTransactions/:id",
+  superAdminOnly,
+  listEntriesHandler(LedgerType.EMPLOYEES)
+);
 
 
 

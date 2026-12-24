@@ -14,6 +14,21 @@ import { getTodayDate } from "../utils/Common.js";
 import { calculateBuyerAccountBalance } from "../utils/buyers.js";
 import { CashbookTransactionSource } from "../enums/cashbookk.enum.js";
 import { PaymentMethod } from "../enums/PaymentMethod.js";
+import CustomError from "../config/errors/CustomError.js";
+import { addEntries, LedgerType } from "../services/AccountLedgerService.js";
+
+const ledgerTypeByCategory = {
+  Buyers: LedgerType.BUYERS,
+  Sellers: LedgerType.SELLERS,
+  "Process Account": LedgerType.PROCESS,
+  "Pictures Account": LedgerType.PICTURES,
+};
+
+const getLedgerType = (accountCategory) => {
+  const type = ledgerTypeByCategory[accountCategory];
+  if (!type) throw new CustomError("Unknown Account Category", 400);
+  return type;
+};
 
 export const validatePartyNameForMainBranch = async (req, res, next) => {
   try {
@@ -337,7 +352,7 @@ export const cashIn = async (req, res) => {
         };
 
         //DATA FOR CREDIT DEBIT HISTORY
-        const credit_debit_history_details = {
+        const ledgerEntry = {
           date,
           particular: `${payment_Method}/${note}`,
           credit: cash,
@@ -347,11 +362,13 @@ export const cashIn = async (req, res) => {
 
         //UPDATING USER DATA IN DB
         userDataToUpdate.virtual_account = virtualAccountData;
-        userDataToUpdate.credit_debit_history.push(
-          credit_debit_history_details
-        );
-
         await userDataToUpdate.save({ session });
+        await addEntries(
+          getLedgerType(accountCategory),
+          userDataToUpdate._id,
+          [ledgerEntry],
+          { session }
+        );
       }
       //BUYERS CASE
       else {
@@ -373,7 +390,7 @@ export const cashIn = async (req, res) => {
         };
 
         //DATA FOR CREDIT DEBIT HISTORY
-        const credit_debit_history_details = {
+        const ledgerEntry = {
           date,
           particular: `${payment_Method}/${note}`,
           credit: cash,
@@ -383,11 +400,13 @@ export const cashIn = async (req, res) => {
 
         //UPDATING USER DATA IN DB
         userDataToUpdate.virtual_account = virtualAccountData;
-        userDataToUpdate.credit_debit_history.push(
-          credit_debit_history_details
-        );
-
         await userDataToUpdate.save({ session });
+        await addEntries(
+          getLedgerType(accountCategory),
+          userDataToUpdate._id,
+          [ledgerEntry],
+          { session }
+        );
       }
 
        //UPDATING VIRTUAL ACCOUNTS
@@ -407,10 +426,10 @@ export const cashIn = async (req, res) => {
         await virtualAccountsService.makeTransactionInVirtualAccounts(data);
       }
 
-      return res
-        .status(200)
-        .json({ sucess: true, message: "Cash In Successfull" });
     });
+    return res
+      .status(200)
+      .json({ sucess: true, message: "Cash In Successfull" });
   } catch (error) {
     return res.status(500).json({ error: error.message });
   } finally {
@@ -578,7 +597,7 @@ export const cashOut = async (req, res, next) => {
 
         //DATA FOR CREDIT DEBIT HISTORY
 
-        const credit_debit_history_details = {
+        const ledgerEntry = {
           date,
           particular: `${payment_Method}/${note}`,
           debit: cash,
@@ -589,11 +608,13 @@ export const cashOut = async (req, res, next) => {
         //UPDATING USER DATA IN DB
 
         userDataToUpdate.virtual_account = virtualAccountData;
-        userDataToUpdate.credit_debit_history.push(
-          credit_debit_history_details,
-        );
-
         await userDataToUpdate.save({ session });
+        await addEntries(
+          getLedgerType(accountCategory),
+          userDataToUpdate._id,
+          [ledgerEntry],
+          { session }
+        );
       } else {
         //DATA FOR VIRTUAL ACCOUNT
         const new_total_debit =
@@ -627,7 +648,7 @@ export const cashOut = async (req, res, next) => {
 
         //DATA FOR CREDIT DEBIT HISTORY
 
-        const credit_debit_history_details = {
+        const ledgerEntry = {
           date,
           particular: `${payment_Method}/${note}`,
           debit: cash,
@@ -638,11 +659,13 @@ export const cashOut = async (req, res, next) => {
         //UPDATING USER DATA IN DB
 
         userDataToUpdate.virtual_account = virtualAccountData;
-        userDataToUpdate.credit_debit_history.push(
-          credit_debit_history_details,
-        );
-
         await userDataToUpdate.save({ session });
+        await addEntries(
+          getLedgerType(accountCategory),
+          userDataToUpdate._id,
+          [ledgerEntry],
+          { session }
+        );
       }
 
       //UPDATING VIRTUAL ACCOUNTS
@@ -661,10 +684,10 @@ export const cashOut = async (req, res, next) => {
         await virtualAccountsService.makeTransactionInVirtualAccounts(data);
       }
 
-      return res
-        .status(200)
-        .json({ sucess: true, message: "Cash Out Successfull" });
     });
+    return res
+      .status(200)
+      .json({ sucess: true, message: "Cash Out Successfull" });
   } catch (error) {
     return res.status(500).json({ error: error.message });
   } finally {

@@ -16,6 +16,10 @@ import { BuyersModel } from "../../models/BuyersModel.js";
 import { SellersModel } from "../../models/sellers/SellersModel.js";
 import { buildDateRangeQuery, getBusinessDateObject, getPaginationParams } from "../../utils/Common.js";
 import { getActiveNextSteps } from "../../utils/ProcessQuantity.js";
+import { addEntries, removeEntries, findEntry, LedgerType } from "../../services/AccountLedgerService.js";
+
+const ledgerTypeForCategory = (category) =>
+  category === "Process" ? LedgerType.PROCESS : LedgerType.PICTURES;
 
 const today = moment.tz("Asia/Karachi").format("YYYY-MM-DD");
 
@@ -194,7 +198,7 @@ export const generateProcessBill = async (req, res, next) => {
           throw new Error("Invalid Process Category");
         }
 
-        const credit_debit_history_details = [
+        const ledgerEntries = [
           {
             date: billDate,
             particular: `S.N:${serial_No}/M.N:${Manual_No}/D.N:${design_no}`,
@@ -204,7 +208,7 @@ export const generateProcessBill = async (req, res, next) => {
           },
         ];
 
-        await processBillsModel.create(
+        const [newAccount] = await processBillsModel.create(
           [
             {
               process_Category,
@@ -214,12 +218,12 @@ export const generateProcessBill = async (req, res, next) => {
               Manual_No,
               serial_No,
               partyName,
-              credit_debit_history: credit_debit_history_details,
               virtual_account: virtualAccountData,
             },
           ],
           { session }
         );
+        await addEntries(LedgerType.PROCESS, newAccount._id, ledgerEntries, { session });
 
         //UPATING BILL GENERATED VALUE
         await updateProcessCategory(process_Category);
@@ -254,7 +258,7 @@ export const generateProcessBill = async (req, res, next) => {
           throw new Error("Invalid Process Category");
         }
 
-        const credit_debit_history_details = {
+        const ledgerEntries = {
           date: billDate,
           particular: `S.N:${serial_No}/M.N:${Manual_No}/D.N:${design_no}`,
           credit: amount,
@@ -267,12 +271,10 @@ export const generateProcessBill = async (req, res, next) => {
           (oldAccountData.date = billDate),
           (oldAccountData.Manual_No = Manual_No),
           (oldAccountData.serial_No = serial_No),
-          (oldAccountData.virtual_account = virtualAccountData),
-          oldAccountData.credit_debit_history.push(
-            credit_debit_history_details
-          );
+          (oldAccountData.virtual_account = virtualAccountData);
 
         await oldAccountData.save({ session });
+        await addEntries(LedgerType.PROCESS, oldAccountData._id, [ledgerEntries], { session });
 
         //UPATING BILL GENERATED VALUE
 
@@ -285,11 +287,10 @@ export const generateProcessBill = async (req, res, next) => {
       ).session(session);
       mainEmbroidery.additionalExpenditure += parseInt(additionalExpenditure);
       await mainEmbroidery.save({ session });
-
-      return res.status(201).json({
-        success: true,
-        message: "Process bill generated successfully",
-      });
+    });
+    return res.status(201).json({
+      success: true,
+      message: "Process bill generated successfully",
     });
   } catch (error) {
     return res.status(500).json({ error: error.message });
@@ -651,11 +652,8 @@ export const deleteBillAndProcessOrder = async (req, res, next) => {
         status: new_status,
       };
 
-      (oldAccountData.virtual_account = virtualAccountData),
-        (oldAccountData.credit_debit_history =
-          oldAccountData.credit_debit_history.filter(
-            (item) => item.orderId !== id
-          ));
+      oldAccountData.virtual_account = virtualAccountData;
+      await removeEntries(LedgerType.PROCESS, oldAccountData._id, { orderId: id }, { session });
 
       if (
         process_Category !== "Embroidery" &&
@@ -674,10 +672,10 @@ export const deleteBillAndProcessOrder = async (req, res, next) => {
         orderData.save({ session }),
       ]);
 
-      res.status(200).json({
-        success: true,
-        message: "Order Bill deleted successfully",
-      });
+    });
+    res.status(200).json({
+      success: true,
+      message: "Order Bill deleted successfully",
     });
   } catch (error) {
     next(error);
@@ -686,178 +684,173 @@ export const deleteBillAndProcessOrder = async (req, res, next) => {
   }
 };
 
+const findAccountForCategory = (category, id, session, invalidMessage) => {
+  if (category === "Process") return processBillsModel.findById(id).session(session);
+  if (category === "Pictures") return PicruresAccountModel.findById(id).session(session);
+  throw new Error(invalidMessage);
+};
+
 export const markAsPaid = async (req, res, next) => {
+  const session = await mongoose.startSession();
   try {
-    const { id, category } = req.body;
-    await verifyrequiredparams(req.body, ["id", "category"]);
-    let accountData = {};
-    if (category === "Process") {
-      accountData = await processBillsModel.findById(id);
-    } else if (category === "Pictures") {
-      accountData = await PicruresAccountModel.findById(id);
-    } else {
-      throw new Error("Need to Work On Category yet");
-    }
-    if (!accountData) throw new CustomError("Account not found", 404);
+    await session.withTransaction(async () => {
+      const { id, category } = req.body;
+      await verifyrequiredparams(req.body, ["id", "category"]);
+      const accountData = await findAccountForCategory(
+        category,
+        id,
+        session,
+        "Need to Work On Category yet"
+      );
+      if (!accountData) throw new CustomError("Account not found", 404);
 
-    //UPDATING ACCOUNT STATUS
-    accountData.virtual_account.status = "Paid";
+      //UPDATING ACCOUNT STATUS
+      accountData.virtual_account.status = "Paid";
 
-    const historydata = {
-      date: today,
-      particular: `Account marked as paid`,
-      credit: accountData.virtual_account.total_credit,
-      balance: 0,
-      orderId: "",
-      debit: accountData.virtual_account.total_debit,
-    };
+      const historydata = {
+        date: today,
+        particular: `Account marked as paid`,
+        credit: accountData.virtual_account.total_credit,
+        balance: 0,
+        orderId: "",
+        debit: accountData.virtual_account.total_debit,
+      };
 
-    //UPDATING ACC BALANCE
-    accountData.virtual_account.total_balance = 0;
-    //UPDATING CREDIT DEBIT HISTORY
-    accountData.credit_debit_history.push(historydata);
-    await accountData.save();
+      //UPDATING ACC BALANCE
+      accountData.virtual_account.total_balance = 0;
+      await accountData.save({ session });
+      await addEntries(ledgerTypeForCategory(category), accountData._id, [historydata], { session });
+    });
     res.status(200).json({ success: true, message: "Account marked as paid" });
   } catch (error) {
     next(error);
+  } finally {
+    session.endSession();
   }
 };
 
 export const applyDiscountOnProcessAccount = async (req, res, next) => {
+  const session = await mongoose.startSession();
   try {
-    const { id, category, amount } = req.body;
-    await verifyrequiredparams(req.body, ["id", "category", "amount"]);
-    const numericAmount = Number(amount);
-    let accountData = {};
+    await session.withTransaction(async () => {
+      const { id, category, amount } = req.body;
+      await verifyrequiredparams(req.body, ["id", "category", "amount"]);
+      const numericAmount = Number(amount);
+      const accountData = await findAccountForCategory(category, id, session, "Invalid category");
 
-    if (category === "Process") {
-      accountData = await processBillsModel.findById(id);
-    } else if (category === "Pictures") {
-      accountData = await PicruresAccountModel.findById(id);
-    } else {
-      throw new Error("Invalid category");
-    }
+      if (!accountData) throw new CustomError("Account not found", 404);
 
-    if (!accountData) throw new CustomError("Account not found", 404);
+      if (accountData.virtual_account.total_balance < 0) {
+        throw new CustomError("Invalid Discount Entry", 500);
+      }
 
-    if (accountData.virtual_account.total_balance < 0) {
-      throw new CustomError("Invalid Discount Entry", 500);
-    }
+      //UPDATING ACCOUNT STATUS
 
-    //UPDATING ACCOUNT STATUS
+      const {new_total_debit,new_total_credit,new_total_balance,new_status} = calculateAccountBalance({amount:numericAmount,oldAccountData:accountData,credit:false});
 
-    const {new_total_debit,new_total_credit,new_total_balance,new_status} = calculateAccountBalance({amount:numericAmount,oldAccountData:accountData,credit:false});
+      const virtualAccountData = {
+          total_debit: new_total_debit,
+          total_credit: new_total_credit,
+          total_balance: new_total_balance,
+          status: new_status,
+        };
 
-    const virtualAccountData = {
-        total_debit: new_total_debit,
-        total_credit: new_total_credit,
-        total_balance: new_total_balance,
-        status: new_status,
+      const historydata = {
+        date: today,
+        particular: `Discount Entry`,
+        credit: 0,
+        balance: new_total_balance,
+        orderId: "",
+        debit: amount,
       };
 
-    
-    const historydata = {
-      date: today,
-      particular: `Discount Entry`,
-      credit: 0,
-      balance: new_total_balance,
-      orderId: "",
-      debit: amount,
-    };
-
-     (accountData.virtual_account = virtualAccountData),
-      accountData.credit_debit_history.push(historydata);
-
-      await accountData.save();
-
+      accountData.virtual_account = virtualAccountData;
+      await accountData.save({ session });
+      await addEntries(ledgerTypeForCategory(category), accountData._id, [historydata], { session });
+    });
     return res.status(200).json({ success: true, message: "Success" });
   } catch (error) {
     next(error);
+  } finally {
+    session.endSession();
   }
 };
 
 export const claimProcessAccount = async (req, res, next) => {
+  const session = await mongoose.startSession();
   try {
-    const { id, category, amount, note, claimCategory } = req.body;
-    await verifyrequiredparams(req.body, [
-      "id",
-      "category",
-      "amount",
-      "note",
-      "claimCategory",
-    ]);
-    let oldAccountData = {};
+    await session.withTransaction(async () => {
+      const { id, category, amount, note, claimCategory } = req.body;
+      await verifyrequiredparams(req.body, [
+        "id",
+        "category",
+        "amount",
+        "note",
+        "claimCategory",
+      ]);
+      const oldAccountData = await findAccountForCategory(category, id, session, "Invalid Category");
 
-    if (category === "Process") {
-      oldAccountData = await processBillsModel.findById(id);
-    } else if (category === "Pictures") {
-      oldAccountData = await PicruresAccountModel.findById(id);
-    } else {
-      throw new Error("Invalid Category");
-    }
+      if (!oldAccountData) throw new CustomError("Account not found", 404);
 
-    if (!oldAccountData) throw new CustomError("Account not found", 404);
+      if (claimCategory === "Calim In") {
+        //UPDATING ACCOUNT STATUS
 
-    if (claimCategory === "Calim In") {
-      //UPDATING ACCOUNT STATUS
+        //DATA FOR VIRTUAL ACCOUNT
+        const {new_total_debit,new_total_credit,new_total_balance,new_status} = calculateAccountBalance({amount,oldAccountData,credit:true});
 
-      //DATA FOR VIRTUAL ACCOUNT
-      const {new_total_debit,new_total_credit,new_total_balance,new_status} = calculateAccountBalance({amount,oldAccountData,credit:true});
+        const ledgerEntries = {
+          date: today,
+          particular: note,
+          credit: amount,
+          balance: new_total_balance,
+          orderId: "claim_entry",
+          debit: 0,
+        };
 
-       const credit_debit_history_details = {
-        date: today,
-        particular: note,
-        credit: amount,
-        balance: new_total_balance,
-        orderId: "claim_entry",
-        debit: 0,
-      };
+        //Creating Virtual Account Data
+        const virtualAccountData = {
+          total_debit: new_total_debit,
+          total_credit: new_total_credit,
+          total_balance: new_total_balance,
+          status: new_status,
+        };
 
+        oldAccountData.virtual_account = virtualAccountData;
+        await oldAccountData.save({ session });
+        await addEntries(ledgerTypeForCategory(category), oldAccountData._id, [ledgerEntries], { session });
+      } else if (claimCategory === "Claim Out") {
+        //UPDATING ACCOUNT STATUS
 
-      //Creating Virtual Account Data
-      const virtualAccountData = {
-        total_debit: new_total_debit,
-        total_credit: new_total_credit,
-        total_balance: new_total_balance,
-        status: new_status,
-      };
+        //DATA FOR VIRTUAL ACCOUNT
+        const {new_total_debit,new_total_credit,new_total_balance,new_status} = calculateAccountBalance({amount,oldAccountData,credit:false});
 
-      (oldAccountData.virtual_account = virtualAccountData),
-        oldAccountData.credit_debit_history.push(credit_debit_history_details);
+        const ledgerEntries = {
+          date: today,
+          particular: note,
+          credit: 0,
+          balance: new_total_balance,
+          orderId: "claim_entry",
+          debit: amount,
+        };
 
-      await oldAccountData.save();
-    } else if (claimCategory === "Claim Out") {
-      //UPDATING ACCOUNT STATUS
+        //Creating Virtual Account Data
+        const virtualAccountData = {
+          total_debit: new_total_debit,
+          total_credit: new_total_credit,
+          total_balance: new_total_balance,
+          status: new_status,
+        };
 
-      //DATA FOR VIRTUAL ACCOUNT
-      const {new_total_debit,new_total_credit,new_total_balance,new_status} = calculateAccountBalance({amount,oldAccountData,credit:false});
-
-      const credit_debit_history_details = {
-        date: today,
-        particular: note,
-        credit: 0,
-        balance: new_total_balance,
-        orderId: "claim_entry",
-        debit: amount,
-      };
-
-      //Creating Virtual Account Data
-      const virtualAccountData = {
-        total_debit: new_total_debit,
-        total_credit: new_total_credit,
-        total_balance: new_total_balance,
-        status: new_status,
-      };
-
-      (oldAccountData.virtual_account = virtualAccountData),
-        oldAccountData.credit_debit_history.push(credit_debit_history_details);
-
-      await oldAccountData.save();
-    }
-
+        oldAccountData.virtual_account = virtualAccountData;
+        await oldAccountData.save({ session });
+        await addEntries(ledgerTypeForCategory(category), oldAccountData._id, [ledgerEntries], { session });
+      }
+    });
     res.status(200).json({ success: true, message: "Success" });
   } catch (error) {
     next(error);
+  } finally {
+    session.endSession();
   }
 };
 
@@ -868,20 +861,12 @@ export const deleteClaimProcessAccount = async (req, res, next) => {
       const { id, category, transactionId } = req.body;
       await verifyrequiredparams(req.body, ["id", "category", "transactionId"]);
 
-      let accountData = {};
-
-      if (category === "Process") {
-        accountData = await processBillsModel.findById(id).session(session);
-      } else if (category === "Pictures") {
-        accountData = await PicruresAccountModel.findById(id).session(session);
-      } else {
-        throw new Error("Invalid Category");
-      }
+      const accountData = await findAccountForCategory(category, id, session, "Invalid Category");
 
       if (!accountData) throw new CustomError("Account not found", 404);
 
-      const claimEntry = accountData.credit_debit_history.find(
-        (item) => item._id?.toString() === transactionId);
+      const type = ledgerTypeForCategory(category);
+      const claimEntry = await findEntry(type, accountData._id, { _id: transactionId }, { session });
       if (!claimEntry) throw new CustomError("Claim entry not found", 404);
 
       const creditAmount = Number(claimEntry.credit || 0);
@@ -906,17 +891,13 @@ export const deleteClaimProcessAccount = async (req, res, next) => {
         total_balance: balanceData.new_total_balance,
         status: balanceData.new_status,
       };
-      accountData.credit_debit_history =
-        accountData.credit_debit_history.filter(
-          (item) => item._id?.toString() !== transactionId
-        );
+      await removeEntries(type, accountData._id, { _id: transactionId }, { session });
 
       await accountData.save({ session });
-
-      res.status(200).json({
-        success: true,
-        message: "Claim entry deleted successfully",
-      });
+    });
+    res.status(200).json({
+      success: true,
+      message: "Claim entry deleted successfully",
     });
   } catch (error) {
     next(error);

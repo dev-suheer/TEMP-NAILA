@@ -1,52 +1,5 @@
 import mongoose, { mongo } from "mongoose";
 
-const financeSchema = new mongoose.Schema({
-  date: {
-    type: String,
-    default: null,
-  },
-  particular: {
-    type: String,
-    default: null,
-  },
-  balance: {
-    type: Number,
-    default: null,
-  },
-  debit: {
-    type: Number,
-    default: null,
-  },
-  credit: {
-    type: Number,
-    default: null,
-  },
-  salaryTransaction: {
-    type: Boolean,
-    default: false,
-  },
-  reversed: {
-    type: Boolean,
-    default: false,
-  },
-  payment_Method: {
-    type: String,
-    default: "",
-  },
-  over_time: {
-    type: Number,
-    default: 0,
-  },
-  leaves: {
-    type: Number,
-    default: 0,
-  },
-  branchId: {
-    type:  String,
-    default:null
-  },
-});
-
 const employeSchema = new mongoose.Schema(
   {
     name: {
@@ -94,7 +47,7 @@ const employeSchema = new mongoose.Schema(
       type: Boolean,
       default: false,
     },
-    financeData: [financeSchema],
+    txn_seq: { type: Number, default: 0 },
   },
   { timestamps: true, toJSON: { virtuals: true }, toObject: { virtuals: true } }
 );

@@ -23,6 +23,7 @@ import PaymentMethodsSlice from "../features/PaymentMethodsSlice";
 import CashBookSlice from "../features/CashBookSlice";
 import OtherAccountsSlice from '../features/OtherAccountsSlice'
 import PackingSlice from "../features/PackingSlice";
+import LedgerSlice from "../features/LedgerSlice";
 
 
 
@@ -52,6 +53,7 @@ export const store = configureStore({
     CashBook:CashBookSlice,
     OtherAccounts:OtherAccountsSlice,
     Packing: PackingSlice,
+    Ledger: LedgerSlice,
   
   },
 });

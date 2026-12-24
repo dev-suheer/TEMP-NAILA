@@ -25,6 +25,8 @@ import {
   removeSuitPurchaseStockRows,
 } from "../Stock/SuitsController.js";
 import { reduceBaseStockQuantity } from "../Stock/BaseController.js";
+import CustomError from "../../config/errors/CustomError.js";
+import { addEntries, removeEntries, listEntriesHandler, LedgerType } from "../../services/AccountLedgerService.js";
 
 
 const normalizeBaseMeasurementData = (measurementData = []) => {
@@ -115,7 +117,7 @@ export const addInStockAndGeneraeSellerData_NEW = async (req, res, next) => {
       //VALIDATING EXISTING SELLER
       const existingSeller = await SellersModel.findOne({
         name: { $regex: new RegExp(`^${name}$`, "i") },
-      });
+      }).session(session);
 
       if (existingSeller) {
         throw new Error(`The seller name "${name}" already exists.`);
@@ -136,7 +138,7 @@ export const addInStockAndGeneraeSellerData_NEW = async (req, res, next) => {
 
       //DATA FOR CREDIT DEBIT HISTORY
       const billId = new mongoose.Types.ObjectId();
-      const credit_debit_history_details = [
+      const ledgerEntries = [
         {
           date,
           particular: `Bill No ${bill_no}`,
@@ -210,7 +212,7 @@ export const addInStockAndGeneraeSellerData_NEW = async (req, res, next) => {
             }
           }
         }
-        await Promise.all([
+        const [[newSeller]] = await Promise.all([
           SellersModel.create(
             [
               {
@@ -223,7 +225,6 @@ export const addInStockAndGeneraeSellerData_NEW = async (req, res, next) => {
                 rate,
                 total,
                 seller_stock_category,
-                credit_debit_history: credit_debit_history_details,
                 virtual_account: virtualAccountData,
               },
             ],
@@ -249,6 +250,7 @@ export const addInStockAndGeneraeSellerData_NEW = async (req, res, next) => {
             { session }
           ),
         ]);
+        await addEntries(LedgerType.SELLERS, newSeller._id, ledgerEntries, { session });
       } else if (
         ["Lace", "Bag/box", "Accessories", "Suits"].includes(seller_stock_category)
       ) {
@@ -311,7 +313,7 @@ export const addInStockAndGeneraeSellerData_NEW = async (req, res, next) => {
             throw new Error("Invalid Category");
         }
         //ADDING SELLERS DATA
-        await Promise.all([
+        const [[newSeller]] = await Promise.all([
           SellersModel.create(
             [
               {
@@ -324,7 +326,6 @@ export const addInStockAndGeneraeSellerData_NEW = async (req, res, next) => {
                 rate,
                 total,
                 seller_stock_category,
-                credit_debit_history: credit_debit_history_details,
                 virtual_account: virtualAccountData,
               },
             ],
@@ -350,6 +351,7 @@ export const addInStockAndGeneraeSellerData_NEW = async (req, res, next) => {
             { session }
           ),
         ]);
+        await addEntries(LedgerType.SELLERS, newSeller._id, ledgerEntries, { session });
       }
     });
     return res
@@ -493,7 +495,7 @@ export const addInStockAndGeneraeSellerData_OLD = async (req, res, next) => {
       const billCreatedAt = getBusinessDateObject(date);
 
       //GETTING OLD SELLER DATA
-      const oldSellerData = await SellersModel.findById({ _id: sellerId });
+      const oldSellerData = await SellersModel.findById({ _id: sellerId }).session(session);
       if (oldSellerData.seller_stock_category !== seller_stock_category)
         throw new Error("Invalid Stock Category For This Seller");
 
@@ -509,7 +511,7 @@ export const addInStockAndGeneraeSellerData_OLD = async (req, res, next) => {
 
       //DATA FOR CREDIT DEBIT HISTORY
       const billId = new mongoose.Types.ObjectId();
-      const credit_debit_history_details = [
+      const ledgerEntries = [
         {
           date,
           particular: `Bill No ${bill_no}`,
@@ -594,9 +596,6 @@ export const addInStockAndGeneraeSellerData_OLD = async (req, res, next) => {
               total,
               seller_stock_category,
               virtual_account: virtualAccountData,
-              $push: {
-                credit_debit_history: { $each: credit_debit_history_details },
-              },
             },
             { session }
           ),
@@ -620,6 +619,7 @@ export const addInStockAndGeneraeSellerData_OLD = async (req, res, next) => {
             { session }
           ),
         ]);
+        await addEntries(LedgerType.SELLERS, sellerId, ledgerEntries, { session });
       } else if (
         ["Lace", "Bag/box", "Accessories", "Suits"].includes(seller_stock_category)
       ) {
@@ -697,9 +697,6 @@ export const addInStockAndGeneraeSellerData_OLD = async (req, res, next) => {
               rate,
               total,
               seller_stock_category,
-              $push: {
-                credit_debit_history: { $each: credit_debit_history_details },
-              },
               virtual_account: virtualAccountData,
             },
 
@@ -725,6 +722,7 @@ export const addInStockAndGeneraeSellerData_OLD = async (req, res, next) => {
             { session }
           ),
         ]);
+        await addEntries(LedgerType.SELLERS, sellerId, ledgerEntries, { session });
       }
     });
     return res.status(200).json({ success: true, message: "Bill generated successfully" });
@@ -798,11 +796,11 @@ export const deleteSellerBillAndReverseStock = async (req, res, next) => {
         throw new Error('Bill id is missing');
 
       //GETTING BILL DATA
-      const billData = await purchasing_History_model.findById({ _id: billId });
+      const billData = await purchasing_History_model.findById({ _id: billId }).session(session);
       if (!billData) throw new Error("Bill data not found");
 
       //GETTING OLD SELLER DATA
-      const oldSellerData = await SellersModel.findOne({ name: billData.name });
+      const oldSellerData = await SellersModel.findOne({ name: billData.name }).session(session);
       if (!oldSellerData) throw new Error("Seller data not found");
 
       const sellerId = oldSellerData._id;
@@ -816,10 +814,8 @@ export const deleteSellerBillAndReverseStock = async (req, res, next) => {
         status: new_status,
       };
 
-      //DATA FOR CREDIT DEBIT HISTORY
-      const updated_credit_debit_history = oldSellerData.credit_debit_history.filter(
-          (item) => item?.bill_id?.toString() !== billId
-        );
+      //REMOVING THIS BILL'S LEDGER ROWS (rows with a different or null bill_id stay)
+      await removeEntries(LedgerType.SELLERS, sellerId, { bill_id: billId }, { session });
 
       //ADDING BASE DATA IN  SEELER
       if (billData.seller_stock_category === "Base") {
@@ -840,9 +836,7 @@ export const deleteSellerBillAndReverseStock = async (req, res, next) => {
           SellersModel.findByIdAndUpdate(
             sellerId,
             {
-              virtual_account: virtualAccountData,         
-              credit_debit_history: updated_credit_debit_history,
-              
+              virtual_account: virtualAccountData,
             },
             { session }
           ),
@@ -910,7 +904,6 @@ export const deleteSellerBillAndReverseStock = async (req, res, next) => {
           SellersModel.findByIdAndUpdate(
             sellerId,
             {
-              credit_debit_history: updated_credit_debit_history,
               virtual_account: virtualAccountData,
             },
 
@@ -932,46 +925,49 @@ export const deleteSellerBillAndReverseStock = async (req, res, next) => {
 };
 
 export const applyDiscountOnSellerAccount = async (req, res, next) => {
+  const session = await mongoose.startSession();
   try {
-    const { id, amount, reason } = req.body;
-    await verifyrequiredparams(req.body, ["id", "amount"]);
-    const numericAmount = Number(amount);
-    const accountData = await SellersModel.findById(id);
+    await session.withTransaction(async () => {
+      const { id, amount, reason } = req.body;
+      await verifyrequiredparams(req.body, ["id", "amount"]);
+      const numericAmount = Number(amount);
+      const accountData = await SellersModel.findById(id).session(session);
 
-    if (!accountData) throw new CustomError("Account not found", 404);
+      if (!accountData) throw new CustomError("Account not found", 404);
 
-    if (accountData.virtual_account.total_balance <= 0) {
-      throw new CustomError("Invalid discount request", 400);
-    }
+      if (accountData.virtual_account.total_balance <= 0) {
+        throw new CustomError("Invalid discount request", 400);
+      }
 
-    //UPDATING ACCOUNT STATUS
+      //UPDATING ACCOUNT STATUS
+      const {new_total_debit,new_total_credit,new_total_balance,new_status} = calculateAccountBalance({amount:numericAmount,oldAccountData:accountData,credit:false});
 
-    const {new_total_debit,new_total_credit,new_total_balance,new_status} = calculateAccountBalance({amount:numericAmount,oldAccountData:accountData,credit:false});
-
-    const virtualAccountData = {
+      accountData.virtual_account = {
         total_debit: new_total_debit,
         total_credit: new_total_credit,
         total_balance: new_total_balance,
         status: new_status,
       };
 
-    
-    const historydata = {
-      date: getTodayDate(),
-      particular: `Discount Entry/${reason}`,
-      credit: 0,
-      balance: new_total_balance,
-      orderId: "",
-      debit: amount,
-    };
+      const historydata = {
+        date: getTodayDate(),
+        particular: `Discount Entry/${reason}`,
+        credit: 0,
+        balance: new_total_balance,
+        orderId: "",
+        debit: amount,
+      };
 
-     (accountData.virtual_account = virtualAccountData),
-      accountData.credit_debit_history.push(historydata);
-
-      await accountData.save();
+      await accountData.save({ session });
+      await addEntries(LedgerType.SELLERS, accountData._id, [historydata], { session });
+    });
 
     return res.status(200).json({ success: true, message: "Discount applied successfully" });
   } catch (error) {
     next(error);
+  } finally {
+    session.endSession();
   }
 };
+
+export const getSellerTransactions = listEntriesHandler(LedgerType.SELLERS);

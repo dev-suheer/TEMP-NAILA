@@ -63,21 +63,13 @@ const ActiveEmployee = ({ selectedCategory }) => {
 
                                                 <td className="px-2 py-2 md:px-4 md:py-3 lg:px-6 lg:py-4 font-medium text-xs md:text-sm">{employee.salary} Rs</td>
                                                 <td className="px-2 py-2 md:px-4 md:py-3 lg:px-6 lg:py-4 font-medium text-xs md:text-sm">
-                                                    {employee?.financeData && employee.financeData.length > 0 ? (
-                                                        `${employee.financeData[employee.financeData.length - 1]?.balance < 0 ? 0 : employee.financeData[employee.financeData.length - 1]?.balance} Rs`
-                                                    ) : (
-                                                        "-"
-                                                    )}
+                                                    {`${(employee.balance ?? 0) < 0 ? 0 : (employee.balance ?? 0)} Rs`}
                                                 </td>
 
 
 
                                                 <td className="px-2 py-2 md:px-4 md:py-3 lg:px-6 lg:py-4 font-medium text-xs md:text-sm">
-                                                    {employee?.financeData && employee.financeData.length > 0 ? (
-                                                        `${employee.financeData[employee.financeData.length - 1]?.balance} Rs`
-                                                    ) : (
-                                                        "-"
-                                                    )}
+                                                    {`${employee.balance ?? 0} Rs`}
                                                 </td>
 
                                                 <td className="pl-4 md:pl-6 lg:pl-10 py-2 md:py-3 lg:py-4">

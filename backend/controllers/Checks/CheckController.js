@@ -11,6 +11,7 @@ import { virtualAccountsService } from "../../services/VirtualAccountsService.js
 import { cashBookService } from "../../services/CashbookService.js";
 import { getTodayDate } from "../../utils/Common.js";
 import { PaymentMethod } from "../../enums/PaymentMethod.js";
+import { addEntries, LedgerType } from "../../services/AccountLedgerService.js";
 
 export const addBuyerCheck = async (req, res, next) => {
   try {
@@ -107,7 +108,9 @@ export const updateBuyerCheckWithNew = async (req, res, next) => {
       await checkData.save({ session });
       if (partialPayment) {
         //GET BUYER DATA
-        const userDataToUpdate = await BuyersModel.findById(checkData.buyerId);
+        const userDataToUpdate = await BuyersModel.findById(
+          checkData.buyerId
+        ).session(session);
         if (!userDataToUpdate) {
           throw new CustomError("Buyer Data Not Found", 404);
         }
@@ -205,7 +208,7 @@ export const updateBuyerCheckWithNew = async (req, res, next) => {
         };
 
         //DATA FOR CREDIT DEBIT HISTORY
-        const credit_debit_history_details = {
+        const ledgerEntry = {
           credit: partialAmount,
           date: today,
           particular: `Partial Check Payment  P.M/${payment_Method}`,
@@ -216,19 +219,22 @@ export const updateBuyerCheckWithNew = async (req, res, next) => {
 
         //UPDATING USER DATA IN DB
         userDataToUpdate.virtual_account = virtualAccountData;
-        userDataToUpdate.credit_debit_history.push(
-          credit_debit_history_details
-        );
-
         await userDataToUpdate.save({ session });
+        await addEntries(
+          LedgerType.BUYERS,
+          userDataToUpdate._id,
+          [ledgerEntry],
+          { session }
+        );
       }
-
-      res
-        .status(200)
-        .json({ success: true, message: "New Check added successfully" });
     });
+    res
+      .status(200)
+      .json({ success: true, message: "New Check added successfully" });
   } catch (error) {
     next(error);
+  } finally {
+    session.endSession();
   }
 };
 
@@ -265,7 +271,9 @@ export const markCheckAsPaid = async (req, res, next) => {
       await checkData.save({ session });
 
       //GET BUYER DATA
-      const userDataToUpdate = await BuyersModel.findById(checkData.buyerId);
+      const userDataToUpdate = await BuyersModel.findById(
+        checkData.buyerId
+      ).session(session);
       if (!userDataToUpdate) {
         throw new CustomError("Buyer Data Not Found", 404);
       }
@@ -360,7 +368,7 @@ export const markCheckAsPaid = async (req, res, next) => {
       };
 
       //DATA FOR CREDIT DEBIT HISTORY
-      const credit_debit_history_details = {
+      const ledgerEntry = {
         credit: toUpdate.checkAmount,
         date,
         particular: `Check Cashed P.M/${payment_Method}`,
@@ -371,9 +379,13 @@ export const markCheckAsPaid = async (req, res, next) => {
 
       //UPDATING USER DATA IN DB
       userDataToUpdate.virtual_account = virtualAccountData;
-      userDataToUpdate.credit_debit_history.push(credit_debit_history_details);
-
       await userDataToUpdate.save({ session });
+      await addEntries(
+        LedgerType.BUYERS,
+        userDataToUpdate._id,
+        [ledgerEntry],
+        { session }
+      );
 
       //SEND EMAIL FOR CHECK
       const checkPaidEmailData = {
@@ -387,10 +399,10 @@ export const markCheckAsPaid = async (req, res, next) => {
         email_Type: "Check Paid",
         checkPaidEmailData,
       });
-      return res
-        .status(200)
-        .json({ success: true, message: "Check marked as paid successfully" });
     });
+    return res
+      .status(200)
+      .json({ success: true, message: "Check marked as paid successfully" });
   } catch (error) {
     next(error);
   } finally {

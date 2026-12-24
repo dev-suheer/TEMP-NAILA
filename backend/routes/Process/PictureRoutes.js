@@ -1,4 +1,5 @@
 import express from "express";
+import { listEntriesHandler, LedgerType } from "../../services/AccountLedgerService.js";
 import { superAdminAndAdminOnly } from "../../middleware/Auth.js";
 import {
   createPictureOrder,
@@ -48,5 +49,10 @@ pictureRouter.post(
   searchAccountByPartyName
 );
 
+pictureRouter.get(
+  "/getPictureAccountTransactions/:id",
+  superAdminAndAdminOnly,
+  listEntriesHandler(LedgerType.PICTURES)
+);
 
 export default pictureRouter;
