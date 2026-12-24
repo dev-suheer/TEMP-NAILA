@@ -44,34 +44,6 @@ const financialDetails = new mongoose.Schema({
   },
 });
 
-const transaction_details = new mongoose.Schema({
-  date: {
-    type: Date,
-    required: [true, "Date is required"],
-  },
-  particular: {
-    type: String,
-    required: [true, "Particular is required"],
-  },
-  debit: {
-    type: Number,
-    default: 0,
-  },
-  credit: {
-    type: Number,
-    default: 0,
-  },
-  balance: {
-    type: Number,
-    required: [true, "Balance value is required"],
-  },
-  bill_id : {
-    type:mongoose.Types.ObjectId,
-    default:null
-    // required: [true, "Bill id is required"],
-  }
-});
-
 const BuyersSchema = new mongoose.Schema(
   {
     branchId: {
@@ -129,7 +101,7 @@ const BuyersSchema = new mongoose.Schema(
     },
     suits_data: [suits_sale_details],
     virtual_account: financialDetails,
-    credit_debit_history: [transaction_details],
+    txn_seq: { type: Number, default: 0 },
   },
   { timestamps: true }
 );

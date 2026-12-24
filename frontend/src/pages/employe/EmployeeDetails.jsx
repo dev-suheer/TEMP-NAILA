@@ -16,7 +16,12 @@ import { PiHandDeposit, PiHandWithdraw } from "react-icons/pi";
 import { MdOutlineDelete } from "react-icons/md";
 
 import ConfirmationModal from "../../Component/Modal/ConfirmationModal";
-import { formatReadableDate, getDateOnlyTime, getTodayDate } from "../../Utils/Common";
+import { formatReadableDate, getTodayDate } from "../../Utils/Common";
+import AccountFilters, {
+  FilteredAccountTotals,
+} from "../../Component/AccountFilters/Accountfilters";
+import useLedgerTransactions from "../../Utils/useLedgerTransactions";
+import Pagination from "../../Component/Common/Pagination";
 import PageLoader from "../../Component/Loader/PageLoader";
 import ThemedSelect from "../../Component/Common/select/ThemedSelect";
 import ButtonSpinner from "../../Component/Common/button/ButtonSpinner";
@@ -35,6 +40,18 @@ const EmployeeDetails = () => {
   const [deleteModal, setDeleteTransactionModal] = useState(false);
   const [afterConfirmation, setAfterConfirmation] = useState(null);
   const [salaryCalculationData, setSalaryCalculationData] = useState(null);
+  const {
+    transactions,
+    totals,
+    pagination,
+    filters,
+    setFilters,
+    applyFilters,
+    resetFilters,
+    reload,
+    isFilterApplied,
+    loading: ledgerLoading,
+  } = useLedgerTransactions("employees", id);
 
   const today = getTodayDate();
   const formatAmount = (value) => Number(value || 0).toLocaleString();
@@ -83,6 +100,7 @@ const EmployeeDetails = () => {
       if (res.payload.success === true) {
         closeModal();
         dispatch(GetEmployeeById({ id }));
+        reload();
         setFormData({
           particular: "",
           amount: "",
@@ -117,6 +135,7 @@ const EmployeeDetails = () => {
       if (res.payload.success === true) {
         closeConfirmationModal();
         dispatch(GetEmployeeById({ id }));
+        reload();
       }
     });
   };
@@ -191,6 +210,7 @@ const EmployeeDetails = () => {
 
     const onSuccess = () => {
       dispatch(GetEmployeeById({ id }));
+      reload();
       setDeleteTransactionModal(false);
     };
 
@@ -229,30 +249,6 @@ const EmployeeDetails = () => {
 
   };
 
-  const acountHistory = Employee?.financeData ?? []
-
-const sortTransactionsByDate = (transactions = []) =>
-  transactions
-    .map((transaction, index) => ({ transaction, index }))
-    .sort((a, b) => {
-      const firstDate = getDateOnlyTime(a.transaction.date);
-      const secondDate = getDateOnlyTime(b.transaction.date);
-
-      if (firstDate === null && secondDate === null) return b.index - a.index;
-      if (firstDate === null) return 1;
-      if (secondDate === null) return -1;
-
-      const dateDiff = secondDate - firstDate;
-
-      if (dateDiff !== 0) return dateDiff;
-
-      return b.index - a.index;
-    })
-    .map(({ transaction }) => transaction);
-
-  const sortedTransactions = sortTransactionsByDate(acountHistory)
-
-  
   return (
     <>
       <section className="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-600 mt-7 mb-0 mx-2 px-2 md:mx-4 md:px-4 lg:mx-6 lg:px-5 py-6 min-h-screen rounded-lg">
@@ -345,7 +341,22 @@ const sortTransactionsByDate = (transactions = []) =>
           </div>
         )}
 
-        {loading ? (
+        <div className="mb-4 flex flex-wrap justify-end gap-3">
+          <FilteredAccountTotals
+            show={isFilterApplied}
+            debit={totals.debit}
+            credit={totals.credit}
+            count={totals.count}
+          />
+          <AccountFilters
+            filters={filters}
+            onChange={setFilters}
+            onSearch={applyFilters}
+            onReset={resetFilters}
+          />
+        </div>
+
+        {loading || (ledgerLoading && transactions.length === 0) ? (
           <PageLoader />
         ) : (
           <div className="relative overflow-x-auto mt-5">
@@ -376,8 +387,8 @@ const sortTransactionsByDate = (transactions = []) =>
                 </tr>
               </thead>
               <tbody>
-                {sortedTransactions?.length > 0 ? (
-                  sortedTransactions
+                {transactions?.length > 0 ? (
+                  transactions
                     .map((data, index) => (
                       <tr
                         key={index}
@@ -424,7 +435,12 @@ const sortTransactionsByDate = (transactions = []) =>
           </div>
         )}
 
-      
+        <Pagination
+          currentPage={pagination.page}
+          totalPages={pagination.totalPages}
+          totalRecords={pagination.totalRecords}
+          pageSize={pagination.limit}
+        />
 
         {/* CREDIT DEBIT MODAL */}
         {isOpen && (

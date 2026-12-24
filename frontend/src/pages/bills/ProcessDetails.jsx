@@ -19,79 +19,13 @@ import { CiLogout } from "react-icons/ci";
 import Icon from "../../Component/Common/Icons";
 import Chip from "../../Component/Common/Chip";
 import AccountFilters, {
-  emptyAccountFilters,
   FilteredAccountTotals,
 } from "../../Component/AccountFilters/Accountfilters";
-import { formatReadableDate, getDateOnlyTime } from "../../Utils/Common";
+import { formatReadableDate } from "../../Utils/Common";
+import useLedgerTransactions from "../../Utils/useLedgerTransactions";
+import Pagination from "../../Component/Common/Pagination";
 import PageLoader from "../../Component/Loader/PageLoader";
 import ButtonSpinner from "../../Component/Common/button/ButtonSpinner";
-
-const hasDateFilters = (filters) => Boolean(filters.dateFrom || filters.dateTo);
-
-
-const getDateRange = ({ dateFrom, dateTo }) => {
-  const from = getDateOnlyTime(dateFrom);
-  const to = getDateOnlyTime(dateTo);
-
-  if (from && to) {
-    return {
-      from: Math.min(from, to),
-      to: Math.max(from, to),
-    };
-  }
-
-  if (from || to) {
-    const date = from || to;
-    return { from: date, to: date };
-  }
-
-  return null;
-};
-
-const filterTransactionsByDate = (transactions = [], filters) => {
-  const range = getDateRange(filters);
-  if (!range) return transactions;
-
-  return transactions.filter((transaction) => {
-    const transactionDate = getDateOnlyTime(transaction.date);
-    return (
-      transactionDate !== null &&
-      transactionDate >= range.from &&
-      transactionDate <= range.to
-    );
-  });
-};
-
-const sortTransactionsByDate = (transactions = []) =>
-  transactions
-    .map((transaction, index) => ({ transaction, index }))
-    .sort((a, b) => {
-      const firstDate = getDateOnlyTime(a.transaction.date);
-      const secondDate = getDateOnlyTime(b.transaction.date);
-
-      if (firstDate === null && secondDate === null) {
-        return b.index - a.index;
-      }
-
-      if (firstDate === null) return 1;
-      if (secondDate === null) return -1;
-
-      const dateDiff = secondDate - firstDate;
-
-      if (dateDiff !== 0) return dateDiff;
-
-      return b.index - a.index;
-    })
-    .map(({ transaction }) => transaction);
-
-const calculateTransactionTotals = (transactions = []) =>
-  transactions.reduce(
-    (totals, transaction) => ({
-      debit: totals.debit + Number(transaction.debit || 0),
-      credit: totals.credit + Number(transaction.credit || 0),
-    }),
-    { debit: 0, credit: 0 },
-  );
 
 const ProcessDetails = () => {
   const dispatch = useDispatch();
@@ -113,8 +47,18 @@ const ProcessDetails = () => {
       totalBalance: "",
       category: "process",
     });
-    const [filters, setFilters] = useState(emptyAccountFilters);
-    const [appliedFilters, setAppliedFilters] = useState(emptyAccountFilters);
+    const {
+      transactions,
+      totals,
+      pagination,
+      filters,
+      setFilters,
+      applyFilters,
+      resetFilters,
+      reload,
+      isFilterApplied,
+      loading: ledgerLoading,
+    } = useLedgerTransactions(category === "Pictures" ? "pictures" : "process", id);
 
     useEffect(() => {
   if (accountUpdateLoading) {
@@ -166,6 +110,7 @@ const ProcessDetails = () => {
           } else {
             dispatch(GetProcessBillByIdAsync({ id }));
           }
+          reload();
           closedeleteModal();
         }
       });
@@ -176,6 +121,7 @@ const ProcessDetails = () => {
       dispatch(deletePicturesBillOrderAsync({ id: selectedId })).then((res) => {
         if (res.payload.success === true) {
           dispatch(GetPicturesBillByIdAsync({ id }));
+          reload();
           closedeleteModal();
         }
       });
@@ -188,6 +134,7 @@ const ProcessDetails = () => {
       ).then((res) => {
         if (res.payload.success === true) {
           dispatch(GetProcessBillByIdAsync({ id }));
+          reload();
           closedeleteModal();
         }
       });
@@ -271,6 +218,7 @@ const ProcessDetails = () => {
         } else {
           dispatch(GetProcessBillByIdAsync({ id }));
         }
+        reload();
       }
       closeDiscountModal();
     });
@@ -288,6 +236,7 @@ const ProcessDetails = () => {
     } else if (id) {
       dispatch(GetProcessBillByIdAsync({ id }));
     }
+    reload();
     setIsEditMode(false);
     setEditFormData({
       accountId: "",
@@ -299,22 +248,6 @@ const ProcessDetails = () => {
      }
     })
   }
-
-  const transactions = ProcessBillsDetails?.credit_debit_history || [];
-  const filteredTransactions = sortTransactionsByDate(
-    filterTransactionsByDate(transactions, appliedFilters),
-  );
-  const filteredTotals = calculateTransactionTotals(filteredTransactions);
-  const isFilterApplied = hasDateFilters(appliedFilters);
-
-  const handleFiltersSearch = () => {
-    setAppliedFilters(filters);
-  };
-
-  const handleResetFilters = () => {
-    setFilters(emptyAccountFilters);
-    setAppliedFilters(emptyAccountFilters);
-  };
 
   return (
     <>
@@ -440,21 +373,21 @@ const ProcessDetails = () => {
           <div className="ml-auto flex flex-wrap justify-end gap-3">
           <FilteredAccountTotals
             show={isFilterApplied}
-            debit={filteredTotals.debit}
-            credit={filteredTotals.credit}
-            count={filteredTransactions.length}
+            debit={totals.debit}
+            credit={totals.credit}
+            count={totals.count}
           />
           <AccountFilters
             filters={filters}
             onChange={setFilters}
-            onSearch={handleFiltersSearch}
-            onReset={handleResetFilters}
+            onSearch={applyFilters}
+            onReset={resetFilters}
           />
         </div>
       </div>
 
         {/* -------------- TABLE -------------- */}
-        {loading ? (
+        {loading || (ledgerLoading && transactions.length === 0) ? (
           <PageLoader />
         ) : (
           <div className="relative overflow-x-auto mt-5 ">
@@ -482,8 +415,8 @@ const ProcessDetails = () => {
                 </tr>
               </thead>
               <tbody>
-                {filteredTransactions?.length > 0 ? (
-                  filteredTransactions?.map((data, index) => {
+                {transactions?.length > 0 ? (
+                  transactions?.map((data, index) => {
                       const isClaimEntry = data.orderId === "claim_entry";
                       const isPenaltyEntry = data.orderId === "b_pair_penalty";
 
@@ -583,6 +516,12 @@ const ProcessDetails = () => {
             </table>
           </div>
         )}
+        <Pagination
+          currentPage={pagination.page}
+          totalPages={pagination.totalPages}
+          totalRecords={pagination.totalRecords}
+          pageSize={pagination.limit}
+        />
       </section>
 
       {deleteModal && (

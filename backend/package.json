@@ -5,7 +5,7 @@
   "main": "index.js",
   "type": "module",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1",
+    "test": "node --test --test-concurrency=1 \"test/**/*.test.js\"",
     "start": "node index.js",
     "dev": "nodemon --env-file .env index.js"
   },
@@ -27,5 +27,8 @@
     "node-cron": "^3.0.3",
     "nodemailer": "^6.9.13",
     "puppeteer-core": "^23.1.0"
+  },
+  "devDependencies": {
+    "mongodb-memory-server-core": "^10.4.3"
   }
 }

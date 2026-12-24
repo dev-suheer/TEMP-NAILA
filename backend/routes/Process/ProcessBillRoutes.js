@@ -1,4 +1,5 @@
 import express from "express";
+import { listEntriesHandler, LedgerType } from "../../services/AccountLedgerService.js";
 import { superAdminAndAdminOnly } from "../../middleware/Auth.js";
 import {
   applyDiscountOnProcessAccount,
@@ -71,5 +72,11 @@ processBillRouter.post(
     superAdminAndAdminOnly,
     temporaryAcoountUpdate
   );
+
+processBillRouter.get(
+  "/getProcessAccountTransactions/:id",
+  superAdminAndAdminOnly,
+  listEntriesHandler(LedgerType.PROCESS)
+);
 
 export default processBillRouter;

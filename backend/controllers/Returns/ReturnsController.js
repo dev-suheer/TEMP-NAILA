@@ -11,6 +11,7 @@ import { CashbookTransactionAccounts, CashbookTransactionSource, TransactionType
 import { getPaginationParams } from "../../utils/Common.js";
 import { BillType } from "../../enums/BillType.js";
 import { PaymentMethod } from "../../enums/PaymentMethod.js";
+import { addEntries, LedgerType } from "../../services/AccountLedgerService.js";
 
 export const createReturn = async (req, res, next) => {
   const session = await mongoose.startSession();
@@ -273,8 +274,8 @@ export const createReturn = async (req, res, next) => {
       }
 
       buyer.virtual_account = accountData;
-      buyer.credit_debit_history.push(...historyEntries);
       await buyer.save({ session });
+      await addEntries(LedgerType.BUYERS, buyer._id, historyEntries, { session });
 
       if (isCashReturn) {
         //CURRENT DAY CASH DEDUCTION
@@ -381,11 +382,10 @@ export const createReturn = async (req, res, next) => {
         }),
         { session, ordered: true }
       );
-
-      return res
-        .status(200)
-        .json({ success: true, message: "Return bill generated successfull" });
     });
+    return res
+      .status(200)
+      .json({ success: true, message: "Return bill generated successfull" });
   } catch (error) {
     return res.status(400).json({ error: error.message });
   } finally {

@@ -5,6 +5,7 @@ import mongoose from "mongoose";
 import { purchasing_History_model } from "../../models/sellers/PurchasingHistoryModel.js";
 import { SellersModel } from "../../models/sellers/SellersModel.js";
 import { calculateAccountBalance } from "../../utils/accounting.js";
+import { addEntries, LedgerType } from "../../services/AccountLedgerService.js";
 import { verifyrequiredparams } from "../../middleware/Common.js";
 
 const getBaseRowQuantity = (row) => Number(row.rowQuantity || 0);
@@ -39,16 +40,22 @@ const updateBaseSellerAfterBillReduction = async ({
           status: new_status,
         },
       },
-      $push: {
-        credit_debit_history: {
-          date: getTodayDate(),
-          particular: `Partial stock delete adjustment for Bill No:${billNo}`,
-          credit: -amount,
-          balance: new_total_balance,
-          bill_id: billId,
-        },
-      },
     },
+    { session }
+  );
+
+  await addEntries(
+    LedgerType.SELLERS,
+    seller._id,
+    [
+      {
+        date: getTodayDate(),
+        particular: `Partial stock delete adjustment for Bill No:${billNo}`,
+        credit: -amount,
+        balance: new_total_balance,
+        bill_id: billId,
+      },
+    ],
     { session }
   );
 };

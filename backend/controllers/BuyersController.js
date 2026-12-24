@@ -27,6 +27,7 @@ import {
   restockBPairForDeletedBill,
 } from "./Process/B_PairController.js";
 import { PaymentMethod } from "../enums/PaymentMethod.js";
+import { addEntries, removeEntries, listEntriesHandler, LedgerType } from "../services/AccountLedgerService.js";
 
 //TODAY
 const today = moment.tz("Asia/Karachi").format("YYYY-MM-DD");
@@ -373,7 +374,7 @@ export const generateBuyersBillandAddBuyer = async (req, res, next) => {
       };
 
       //DATA FOR CREDIT DEBIT HISTORY
-      const credit_debit_history_details = [
+      const ledgerEntries = [
         {
           date,
           particular: `Bill No ${serialNumber}`,
@@ -383,7 +384,7 @@ export const generateBuyersBillandAddBuyer = async (req, res, next) => {
         },
       ];
       if (paid > 0) {
-        credit_debit_history_details.push({
+        ledgerEntries.push({
           date,
           particular: payment_Method,
           credit: paid,
@@ -418,11 +419,11 @@ export const generateBuyersBillandAddBuyer = async (req, res, next) => {
             discount,
             suits_data,
             virtual_account: virtualAccountData,
-            credit_debit_history: credit_debit_history_details,
           },
         ],
         { session }
       );
+      await addEntries(LedgerType.BUYERS, buyerResult[0]._id, ledgerEntries, { session });
 
       //CREATING BILL HISTORY
       await BuyersBillsModel.create(
@@ -454,11 +455,10 @@ export const generateBuyersBillandAddBuyer = async (req, res, next) => {
         ],
         { session }
       );
-
-      return res
-        .status(200)
-        .json({ succes: true, message: "Bill Generated Successfully" });
     });
+    return res
+      .status(200)
+      .json({ succes: true, message: "Bill Generated Successfully" });
   } catch (error) {
     return res.status(500).json({ error: error.message });
   } finally {
@@ -738,7 +738,7 @@ export const generateBillForOldbuyer = async (req, res, nex) => {
       };
 
       //DATA FOR CREDIT DEBIT HISTORY
-      const credit_debit_history_details = [
+      const ledgerEntries = [
         {
           date,
           particular: `Bill No ${serialNumber}`,
@@ -748,7 +748,7 @@ export const generateBillForOldbuyer = async (req, res, nex) => {
         },
       ];
       if (paid > 0) {
-        credit_debit_history_details.push({
+        ledgerEntries.push({
           date,
           particular: payment_Method,
           credit: paid,
@@ -774,12 +774,12 @@ export const generateBillForOldbuyer = async (req, res, nex) => {
           discount,
           virtual_account: virtualAccountData,
           $push: {
-            credit_debit_history: { $each: credit_debit_history_details },
             suits_data: { $each: suits_data },
           },
         },
         { session }
       );
+      await addEntries(LedgerType.BUYERS, buyerId, ledgerEntries, { session });
 
       //CREATING BILL HISTORY
       await BuyersBillsModel.create(
@@ -811,11 +811,10 @@ export const generateBillForOldbuyer = async (req, res, nex) => {
         ],
         { session }
       );
-
-      return res
-        .status(200)
-        .json({ succes: true, message: "Bill Generated Successfully" });
     });
+    return res
+      .status(200)
+      .json({ succes: true, message: "Bill Generated Successfully" });
   } catch (error) {
     return res.status(500).json({ error: error.message });
   } finally {
@@ -1235,7 +1234,7 @@ export const deleteBuyerBill = async (req, res, next) => {
 
       //UPDATE BUYERS ACCOUNT
 
-      const buyerAccountData = await BuyersModel.findById(billData.buyerId);
+      const buyerAccountData = await BuyersModel.findById(billData.buyerId).session(session);
       if(!buyerAccountData){
         throw new CustomError("Buyer account record not found", 404);
       };
@@ -1250,15 +1249,14 @@ export const deleteBuyerBill = async (req, res, next) => {
       };
 
       buyerAccountData.virtual_account = virtualAccountData;
-      buyerAccountData.credit_debit_history = buyerAccountData.credit_debit_history.filter((item) => item?.bill_id?.toString() !== billId);
       await buyerAccountData.save({session});
+      await removeEntries(LedgerType.BUYERS, buyerAccountData._id, { bill_id: billId }, { session });
 
       //DELETE BUYER BILL
       await BuyersBillsModel.findByIdAndDelete(billId).session(session);
 
-      return res.status(200).json({ succes:true, message: "Bill deleted successfull"})
-
     });
+    return res.status(200).json({ succes:true, message: "Bill deleted successfull"})
   } catch (error) {
     next(error);
   } finally {
@@ -1267,58 +1265,60 @@ export const deleteBuyerBill = async (req, res, next) => {
 };
 
 export const applyDiscountOnBuyersAccount = async (req, res, next) => {
+  const session = await mongoose.startSession();
   try {
-    const { id, amount, reason } = req.body;
-    await verifyrequiredparams(req.body, ["id", "amount"]);
-    const numericAmount = Number(amount);
-    const accountData = await BuyersModel.findById(id);
+    await session.withTransaction(async () => {
+      const { id, amount, reason } = req.body;
+      await verifyrequiredparams(req.body, ["id", "amount"]);
+      const numericAmount = Number(amount);
+      const accountData = await BuyersModel.findById(id).session(session);
 
-    if (!accountData) throw new CustomError("Account data not found", 404);
+      if (!accountData) throw new CustomError("Account data not found", 404);
 
-    if (accountData.virtual_account.total_balance <= 0) {
-      throw new CustomError("Invalid discount request", 400);
-    }
+      if (accountData.virtual_account.total_balance <= 0) {
+        throw new CustomError("Invalid discount request", 400);
+      }
 
-    //UPDATING ACCOUNT STATUS
+      //UPDATING ACCOUNT STATUS
 
-    const { total_debit, total_credit, total_balance, status } =
+      const { total_debit, total_credit, total_balance, status } =
         calculateBuyerAccountBalance({
           paid: amount,
           total: 0,
           oldAccountData: accountData.virtual_account,
         });
-        
-        //DATA FOR VIRTUAL ACCOUNT
 
-        const virtualAccountData = {
-          total_debit,
-          total_credit,
-          total_balance,
-          status,
-        };
+      //DATA FOR VIRTUAL ACCOUNT
 
-        //DATA FOR CREDIT DEBIT HISTORY
-        const credit_debit_history_details = {
-          date:today,
-          particular: `Discount Entry/${reason}`,
-          credit: amount,
-          balance: total_balance,
-        };
+      const virtualAccountData = {
+        total_debit,
+        total_credit,
+        total_balance,
+        status,
+      };
 
-        //UPDATING USER DATA IN DB
-        accountData.virtual_account = virtualAccountData;
-        accountData.credit_debit_history.push(
-          credit_debit_history_details
-        );
+      //DATA FOR CREDIT DEBIT HISTORY
+      const ledgerEntries = {
+        date: today,
+        particular: `Discount Entry/${reason}`,
+        credit: amount,
+        balance: total_balance,
+      };
 
-        await accountData.save();
-
+      //UPDATING USER DATA IN DB
+      accountData.virtual_account = virtualAccountData;
+      await accountData.save({ session });
+      await addEntries(LedgerType.BUYERS, accountData._id, [ledgerEntries], { session });
+    });
     return res.status(200).json({ success: true, message: "Discount applied successfully" });
-    
   } catch (error) {
     next(error);
+  } finally {
+    session.endSession();
   }
 };
+
+export const getBuyerTransactions = listEntriesHandler(LedgerType.BUYERS);
 
 
 //COMMON

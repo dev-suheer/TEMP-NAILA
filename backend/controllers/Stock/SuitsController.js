@@ -14,6 +14,7 @@ import { verifyrequiredparams } from "../../middleware/Common.js";
 import { purchasing_History_model } from "../../models/sellers/PurchasingHistoryModel.js";
 import { SellersModel } from "../../models/sellers/SellersModel.js";
 import { calculateAccountBalance } from "../../utils/accounting.js";
+import { addEntries, removeEntries, LedgerType } from "../../services/AccountLedgerService.js";
 import { assertSkuFree, getSuitSku } from "../../utils/SuitSku.js";
 
 
@@ -338,10 +339,10 @@ const updateSellerAfterBillReduction = async ({
        },
      };
 
+     await SellersModel.findByIdAndUpdate(seller._id, updateQuery, { session });
+
      if (removeBillHistory) {
-       updateQuery.$pull = {
-         credit_debit_history: { bill_id: billId },
-       };
+       await removeEntries(LedgerType.SELLERS, seller._id, { bill_id: billId }, { session });
      } else {
        const recordData = {
          date: getTodayDate(),
@@ -351,12 +352,8 @@ const updateSellerAfterBillReduction = async ({
          bill_id: billId,
        };
 
-       updateQuery.$push = {
-         credit_debit_history: recordData,
-       };
+       await addEntries(LedgerType.SELLERS, seller._id, [recordData], { session });
      }
-
-     await SellersModel.findByIdAndUpdate(seller._id, updateQuery, { session });
      return { message: "success" };
   } catch (error) {
     throw error

@@ -10,80 +10,14 @@ import { temporaryAccountUpdateAsync } from '../../features/ProcessBillSlice';
 import { Button } from '../../Component/Common/button/Button';
 import { MdOutlineDiscount } from 'react-icons/md';
 import AccountFilters, {
-  emptyAccountFilters,
   FilteredAccountTotals,
 } from '../../Component/AccountFilters/Accountfilters';
 import AccountDiscountModal from './AccountDiscountModal';
-import { formatReadableDate, getDateOnlyTime } from '../../Utils/Common';
+import { formatReadableDate } from '../../Utils/Common';
+import useLedgerTransactions from "../../Utils/useLedgerTransactions";
+import Pagination from "../../Component/Common/Pagination";
+
 import PageLoader from "../../Component/Loader/PageLoader";
-
-const hasDateFilters = (filters) => Boolean(filters.dateFrom || filters.dateTo);
-
-
-const getDateRange = ({ dateFrom, dateTo }) => {
-  const from = getDateOnlyTime(dateFrom);
-  const to = getDateOnlyTime(dateTo);
-
-  if (from && to) {
-    return {
-      from: Math.min(from, to),
-      to: Math.max(from, to),
-    };
-  }
-
-  if (from || to) {
-    const date = from || to;
-    return { from: date, to: date };
-  }
-
-  return null;
-};
-
-const filterTransactionsByDate = (transactions = [], filters) => {
-  const range = getDateRange(filters);
-  if (!range) return transactions;
-
-  return transactions.filter((transaction) => {
-    const transactionDate = getDateOnlyTime(transaction.date);
-    return (
-      transactionDate !== null &&
-      transactionDate >= range.from &&
-      transactionDate <= range.to
-    );
-  });
-};
-
-const sortTransactionsByDate = (transactions = []) =>
-  transactions
-    .map((transaction, index) => ({ transaction, index }))
-    .sort((a, b) => {
-      const firstDate = getDateOnlyTime(a.transaction.date);
-      const secondDate = getDateOnlyTime(b.transaction.date);
-
-      if (firstDate === null && secondDate === null) {
-        return b.index - a.index;
-      }
-
-      if (firstDate === null) return 1;
-      if (secondDate === null) return -1;
-
-      const dateDiff = secondDate - firstDate;
-
-      if (dateDiff !== 0) return dateDiff;
-
-      return b.index - a.index;
-    })
-    .map(({ transaction }) => transaction);
-
-const calculateTransactionTotals = (transactions = []) =>
-  transactions.reduce(
-    (totals, transaction) => ({
-      debit: totals.debit + Number(transaction.debit || 0),
-      credit: totals.credit + Number(transaction.credit || 0),
-    }),
-    { debit: 0, credit: 0 },
-  );
-
 
 const SellersDetails = () => {
     const { id } = useParams();
@@ -102,8 +36,18 @@ const SellersDetails = () => {
         amount: "",
         reason: "",
       });
-    const [filters, setFilters] = useState(emptyAccountFilters);
-    const [appliedFilters, setAppliedFilters] = useState(emptyAccountFilters);
+    const {
+    transactions,
+    totals,
+    pagination,
+    filters,
+    setFilters,
+    applyFilters,
+    resetFilters,
+    reload,
+    isFilterApplied,
+    loading: ledgerLoading,
+  } = useLedgerTransactions("sellers", id);
 
       const onSellerNumberChange = (key,value) => {
       setEditFormData((prev) => ({ ...prev, [key]: value }))
@@ -129,6 +73,7 @@ const SellersDetails = () => {
         dispatch(temporaryAccountUpdateAsync(updatedData)).then((res) => {
           if (res.payload.success) {
             dispatch(GetSellerByIdAsync({ id }));
+            reload();
             setIsSellerEditMode(false);
             setEditFormData({
               accountId: "",
@@ -172,27 +117,11 @@ const SellersDetails = () => {
       ).then((res) => {
         if (res.payload?.success) {
           dispatch(GetSellerByIdAsync({ id }));
+          reload();
           closeDiscountModal();
         }
       });
     };
-
-    const transactions = SellerById?.credit_debit_history || [];
-    const filteredTransactions = sortTransactionsByDate(
-      filterTransactionsByDate(transactions, appliedFilters),
-    );
-    const filteredTotals = calculateTransactionTotals(filteredTransactions);
-    const isFilterApplied = hasDateFilters(appliedFilters);
-
-    const handleFiltersSearch = () => {
-      setAppliedFilters(filters);
-    };
-
-    const handleResetFilters = () => {
-      setFilters(emptyAccountFilters);
-      setAppliedFilters(emptyAccountFilters);
-    };
-
 
     return (
         <>
@@ -311,15 +240,15 @@ const SellersDetails = () => {
     <div className="mb-4 flex flex-wrap justify-end gap-3">
                   <FilteredAccountTotals
                     show={isFilterApplied}
-                    debit={filteredTotals.debit}
-                    credit={filteredTotals.credit}
-                    count={filteredTransactions.length}
+                    debit={totals.debit}
+                    credit={totals.credit}
+                    count={totals.count}
                   />
                   <AccountFilters
                     filters={filters}
                     onChange={setFilters}
-                    onSearch={handleFiltersSearch}
-                    onReset={handleResetFilters}
+                    onSearch={applyFilters}
+                    onReset={resetFilters}
                   />
                 </div>
               </div>
@@ -327,7 +256,7 @@ const SellersDetails = () => {
               
 
                 {/* -------------- TABLE -------------- */}
-                {loading ? (
+                {loading || (ledgerLoading && transactions.length === 0) ? (
                     <PageLoader />
                 ) : (
                     <div className="relative overflow-x-auto mt-5 ">
@@ -367,8 +296,8 @@ const SellersDetails = () => {
                                 </tr>
                             </thead>
                             <tbody>
-                                {filteredTransactions?.length > 0 ? (
-                                    filteredTransactions?.map((data, index) => (
+                                {transactions?.length > 0 ? (
+                                    transactions?.map((data, index) => (
                                         <tr key={index} className={` border-b text-md font-semibold "bg-white text-black"`}>
                                             <th className="px-2 py-2 md:px-4 md:py-3 lg:px-6 lg:py-4 font-medium text-xs md:text-sm"
                                                 scope="row"
@@ -398,6 +327,12 @@ const SellersDetails = () => {
                         </table>
                     </div >
                 )}
+                <Pagination
+          currentPage={pagination.page}
+          totalPages={pagination.totalPages}
+          totalRecords={pagination.totalRecords}
+          pageSize={pagination.limit}
+        />
                 <AccountDiscountModal
                   isOpen={discountModal}
                   onClose={closeDiscountModal}

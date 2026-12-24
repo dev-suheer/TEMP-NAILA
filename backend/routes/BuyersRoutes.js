@@ -9,6 +9,7 @@ import {
   getBuyerBillDetails,
   getBuyerBillHistoryForBranch,
   getBuyerById,
+  getBuyerTransactions,
   getBuyersForBranch,
   getReturnableBillsForBuyer,
   searchBuyersForBill,
@@ -26,6 +27,7 @@ buyerRouter.post(
 buyerRouter.post("/getBuyersForBranch", verifyUser, getBuyersForBranch);
 buyerRouter.get("/searchBuyersForBill", verifyUser, searchBuyersForBill);
 buyerRouter.post("/getBuyerById", verifyUser, getBuyerById);
+buyerRouter.get("/getBuyerTransactions/:id", verifyUser, getBuyerTransactions);
 buyerRouter.post("/getBuyerBillDetails", verifyUser, getBuyerBillDetails);
 buyerRouter.post(
   "/getReturnableBillsForBuyer",

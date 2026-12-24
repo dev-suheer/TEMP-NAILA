@@ -15,6 +15,7 @@ import { virtualAccountsService } from "./VirtualAccountsService.js";
 import { DailySaleModel } from "../models/DailySaleModel.js";
 import { CashInOutModel } from "../models/CashInOutModel.js";
 import { PaymentMethod } from "../enums/PaymentMethod.js";
+import { removeEntries, LedgerType } from "./AccountLedgerService.js";
 
 class cashBookHistoryService {
   getCurrentTime() {
@@ -181,6 +182,13 @@ class cashBookHistoryService {
         [CashbookTransactionAccounts.PICTURES]: PicruresAccountModel,
       };
 
+      const ledgerTypeByCategory = {
+        [CashbookTransactionAccounts.BUYERS]: LedgerType.BUYERS,
+        [CashbookTransactionAccounts.PROCESS]: LedgerType.PROCESS,
+        [CashbookTransactionAccounts.SELLERS]: LedgerType.SELLERS,
+        [CashbookTransactionAccounts.PICTURES]: LedgerType.PICTURES,
+      };
+
       const Model = modelBycategory[category];
       if (!Model) throw new CustomError("Invalid account category", 400);
       const accountData = await Model.findById(sourceId).session(session);
@@ -317,11 +325,13 @@ class cashBookHistoryService {
           await dailySale.save({ session });
         }
       }
-      accountData.credit_debit_history =
-        accountData.credit_debit_history.filter(
-          (item) => item?.bill_id?.toString() !== id
-        );
       await accountData.save({ session });
+      await removeEntries(
+        ledgerTypeByCategory[category],
+        accountData._id,
+        { bill_id: id },
+        { session }
+      );
       await cashBookServiceModel.findByIdAndDelete(id).session(session);
     } catch (error) {
       throw error;

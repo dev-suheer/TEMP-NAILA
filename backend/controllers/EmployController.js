@@ -17,6 +17,13 @@ import {
 import { getPaginationParams, getTodayDate } from "../utils/Common.js";
 import { getPublicHolidaysForMonth } from "../utils/PublicHolidays.js";
 import { PaymentMethod } from "../enums/PaymentMethod.js";
+import {
+  addEntries,
+  findEntry,
+  getEmployeeBalances,
+  LedgerType,
+  removeEntries,
+} from "../services/AccountLedgerService.js";
 
 export const addEmploye = async (req, res, next) => {
   try {
@@ -85,14 +92,9 @@ export const creditDebitBalance = async (req, res, next) => {
       const today = getTodayDate();
       const employe = await EmployeModel.findById(id).session(session);
       if (!employe) throw new Error("Employe data not found");
-      const lastNonSalaryTransaction = employe.financeData
-        .slice()
-        .reverse()
-        .find((transaction) => !transaction.salaryTransaction);
-
-      let newBalance = lastNonSalaryTransaction
-        ? lastNonSalaryTransaction.balance
-        : 0;
+      let newBalance = (
+        await getEmployeeBalances([employe._id], { session })
+      ).get(String(employe._id));
 
       const futureDate = moment.tz(date, "Asia/Karachi").startOf("day");
       const now = moment.tz("Asia/Karachi").startOf("day");
@@ -105,17 +107,23 @@ export const creditDebitBalance = async (req, res, next) => {
       //CREDIT LOGIC
       if (credit >= 0) {
         newBalance += credit;
-        employe.financeData.push({
-          credit: credit,
-          debit: 0,
-          balance: newBalance,
-          particular: particular,
-          date: date,
-          payment_Method,
-          branchId,
-        });
-        const financeRecordId =
-          employe.financeData[employe.financeData.length - 1]._id;
+        const [creditEntry] = await addEntries(
+          LedgerType.EMPLOYEES,
+          employe._id,
+          [
+            {
+              credit: credit,
+              debit: 0,
+              balance: newBalance,
+              particular: particular,
+              date: date,
+              payment_Method,
+              branchId,
+            },
+          ],
+          { session },
+        );
+        const financeRecordId = creditEntry._id;
 
         //UPDATING VIRTUAL ACCOUNTS
         if (payment_Method !== PaymentMethod.CASH) {
@@ -152,17 +160,23 @@ export const creditDebitBalance = async (req, res, next) => {
         newBalance -= debit;
 
         //HISTORY DATA
-        employe.financeData.push({
-          date: date,
-          particular: particular,
-          balance: newBalance,
-          debit: debit,
-          credit: 0,
-          payment_Method,
-          branchId,
-        });
-        const financeRecordId =
-          employe.financeData[employe.financeData.length - 1]._id;
+        const [debitEntry] = await addEntries(
+          LedgerType.EMPLOYEES,
+          employe._id,
+          [
+            {
+              date: date,
+              particular: particular,
+              balance: newBalance,
+              debit: debit,
+              credit: 0,
+              payment_Method,
+              branchId,
+            },
+          ],
+          { session },
+        );
+        const financeRecordId = debitEntry._id;
 
         //UPDATING VIRTUAL ACCOUNTS
         if (payment_Method !== PaymentMethod.CASH) {
@@ -261,11 +275,10 @@ export const creditDebitBalance = async (req, res, next) => {
         }
       }
 
-      await employe.save({ session });
-      return res
-        .status(200)
-        .json({ success: true, message: "Transaction successfull" });
     });
+    return res
+      .status(200)
+      .json({ success: true, message: "Transaction successfull" });
   } catch (error) {
     return res.status(500).json({ error: error.message });
   } finally {
@@ -304,21 +317,26 @@ export const creditSalaryForSingleEmploye = async (req, res, next) => {
         );
       }
 
-      employe.financeData.push({
-        credit: 0,
-        debit: salary,
-        balance: 0,
-        particular: `Salary Credit/${payment_Method}/Overtime:${over_time}/Leaves:${leaves}/Month:${month}`,
-        date,
-        over_time,
-        leaves,
-        payment_Method,
-        branchId,
-        salaryTransaction: true,
-      });
-      const financeRecordId =
-        employe.financeData[employe.financeData.length - 1]._id;
-      await employe.save({ session });
+      const [salaryEntry] = await addEntries(
+        LedgerType.EMPLOYEES,
+        employe._id,
+        [
+          {
+            credit: 0,
+            debit: salary,
+            balance: 0,
+            particular: `Salary Credit/${payment_Method}/Overtime:${over_time}/Leaves:${leaves}/Month:${month}`,
+            date,
+            over_time,
+            leaves,
+            payment_Method,
+            branchId,
+            salaryTransaction: true,
+          },
+        ],
+        { session },
+      );
+      const financeRecordId = salaryEntry._id;
 
       const futureDate = moment.tz(date, "Asia/Karachi").startOf("day");
       const now = moment.tz("Asia/Karachi").startOf("day");
@@ -431,11 +449,10 @@ export const creditSalaryForSingleEmploye = async (req, res, next) => {
         transaction_id: financeRecordId,
       });
       await cashBookService.createCashBookEntry(dataForCashBook);
-
-      return res
-        .status(200)
-        .json({ success: true, message: "Salary transaction successfull" });
     });
+    return res
+      .status(200)
+      .json({ success: true, message: "Salary transaction successfull" });
   } catch (error) {
     return res.status(500).json({ error: error.message });
   } finally {
@@ -537,7 +554,7 @@ export const getAllActiveEmploye = async (req, res, next) => {
     const [result, total] = await Promise.all([
       EmployeModel.find(query)
         .select(
-          "name father_Name CNIC phone_number address father_phone_number last_work_place designation salary joininig_date financeData",
+          "name father_Name CNIC phone_number address father_phone_number last_work_place designation salary joininig_date",
         )
         .skip((page - 1) * limit)
         .limit(limit)
@@ -546,24 +563,11 @@ export const getAllActiveEmploye = async (req, res, next) => {
       EmployeModel.countDocuments(query),
     ]);
 
-    const getFinancials = (data) => {
-      if (data.length === 0) {
-        return {
-          balance: 0,
-          advance: 0,
-        };
-      }
-       const lastNonsalaryDocument =
-          data.findLast((doc) => !doc.salaryTransaction);
-        const { balance } = lastNonsalaryDocument;
-        return {
-          balance: balance,
-          advance: balance < 0 ? Math.abs(balance) : 0,
-        };
-    };
+    const balances = await getEmployeeBalances(result.map((record) => record._id));
 
     const employData = result.map((record) => {
-      const { balance, advance } = getFinancials(record.financeData || []);
+      const balance = balances.get(String(record._id));
+      const advance = balance < 0 ? Math.abs(balance) : 0;
       return {
         id: record._id,
         name: record.name,
@@ -613,7 +617,7 @@ export const getAllPastEmploye = async (req, res, next) => {
     const [result, total] = await Promise.all([
       EmployeModel.find(query)
         .select(
-          "name father_Name CNIC phone_number address father_phone_number last_work_place designation salary joininig_date financeData",
+          "name father_Name CNIC phone_number address father_phone_number last_work_place designation salary joininig_date",
         )
         .skip((page - 1) * limit)
         .limit(limit)
@@ -622,24 +626,11 @@ export const getAllPastEmploye = async (req, res, next) => {
       EmployeModel.countDocuments(query),
     ]);
 
-    const getFinancials = (data) => {
-      if (data.length === 0) {
-        return {
-          balance: 0,
-          advance: 0,
-        };
-      }
-       const lastNonsalaryDocument =
-          data.findLast((doc) => !doc.salaryTransaction);
-        const { balance } = lastNonsalaryDocument;
-        return {
-          balance: balance,
-          advance: balance < 0 ? Math.abs(balance) : 0,
-        };
-    };
+    const balances = await getEmployeeBalances(result.map((record) => record._id));
 
     const employData = result.map((record) => {
-      const { balance, advance } = getFinancials(record.financeData || []);
+      const balance = balances.get(String(record._id));
+      const advance = balance < 0 ? Math.abs(balance) : 0;
       return {
         id: record._id,
         name: record.name,
@@ -705,8 +696,11 @@ export const reverseSalary = async (req, res, next) => {
         throw new Error("Missing fields");
       const employe = await EmployeModel.findById(id).session(session);
       if (!employe) throw new Error("Employe not found");
-      const transaction = employe.financeData.find(
-        (item) => item._id.toString() === transactionId,
+      const transaction = await findEntry(
+        LedgerType.EMPLOYEES,
+        employe._id,
+        { _id: transactionId },
+        { session },
       );
       if (!transaction || !transaction.salaryTransaction) {
         throw new Error("Unable to delete this transaction");
@@ -758,16 +752,16 @@ export const reverseSalary = async (req, res, next) => {
         employee_id: id,
         transaction_id: transactionId,
       });
-      employe.financeData = employe.financeData.filter(
-        (item) => item?._id?.toString() !== transactionId,
+      await removeEntries(
+        LedgerType.EMPLOYEES,
+        employe._id,
+        { _id: transactionId },
+        { session },
       );
-
-      await employe.save({ session });
-
-      return res
-        .status(200)
-        .json({ success: true, message: "Salary reverse successfull" });
     });
+    return res
+      .status(200)
+      .json({ success: true, message: "Salary reverse successfull" });
   } catch (error) {
     return res.status(500).json({ error: error.message });
   } finally {
@@ -785,8 +779,11 @@ export const deleteCreditDebitEntry = async (req, res, next) => {
       const today = getTodayDate();
       const employe = await EmployeModel.findById(employeId).session(session);
       if (!employe) throw new Error("Employe data not found");
-      const recordData = employe.financeData.find(
-        (record) => record._id?.toString() === recordId,
+      const recordData = await findEntry(
+        LedgerType.EMPLOYEES,
+        employe._id,
+        { _id: recordId },
+        { session },
       );
       const payment_Method = recordData.payment_Method;
       let credit = null;
@@ -798,14 +795,9 @@ export const deleteCreditDebitEntry = async (req, res, next) => {
         debit = parseInt(recordData.debit, 10);
       }
 
-      const lastNonSalaryTransaction = employe.financeData
-        .slice()
-        .reverse()
-        .find((transaction) => !transaction.salaryTransaction);
-
-      let newBalance = lastNonSalaryTransaction
-        ? lastNonSalaryTransaction.balance
-        : 0;
+      let newBalance = (
+        await getEmployeeBalances([employe._id], { session })
+      ).get(String(employe._id));
 
       //CREDIT LOGIC
       if (credit > 0) {
@@ -905,14 +897,16 @@ export const deleteCreditDebitEntry = async (req, res, next) => {
 
         await DailySaleModel.bulkWrite(bulkOps, { session });
       }
-      employe.financeData = employe.financeData.filter(
-        (record) => record._id?.toString() !== recordId,
+      await removeEntries(
+        LedgerType.EMPLOYEES,
+        employe._id,
+        { _id: recordId },
+        { session },
       );
-      await employe.save({ session });
-      return res
-        .status(200)
-        .json({ success: true, message: "Transaction deleted successfully" });
     });
+    return res
+      .status(200)
+      .json({ success: true, message: "Transaction deleted successfully" });
   } catch (error) {
     return res.status(500).json({ error: error.message });
   } finally {
