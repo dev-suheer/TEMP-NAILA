@@ -24,6 +24,7 @@ import AccountFilters, {
 import { formatReadableDate } from "../../Utils/Common";
 import useLedgerTransactions from "../../Utils/useLedgerTransactions";
 import Pagination from "../../Component/Common/Pagination";
+import LedgerBalanceCell from "../../Component/Common/LedgerBalanceCell";
 import PageLoader from "../../Component/Loader/PageLoader";
 import ButtonSpinner from "../../Component/Common/button/ButtonSpinner";
 
@@ -56,6 +57,7 @@ const ProcessDetails = () => {
       applyFilters,
       resetFilters,
       reload,
+      appliedFilters,
       isFilterApplied,
       loading: ledgerLoading,
     } = useLedgerTransactions(category === "Pictures" ? "pictures" : "process", id);
@@ -370,24 +372,26 @@ const ProcessDetails = () => {
             </button>
           </div>
 
-          <div className="ml-auto flex flex-wrap justify-end gap-3">
-          <FilteredAccountTotals
-            show={isFilterApplied}
-            debit={totals.debit}
-            credit={totals.credit}
-            count={totals.count}
-          />
           <AccountFilters
             filters={filters}
             onChange={setFilters}
             onSearch={applyFilters}
             onReset={resetFilters}
+            active={isFilterApplied}
           />
-        </div>
       </div>
 
+        <FilteredAccountTotals
+          show={isFilterApplied && !ledgerLoading}
+          debit={totals.debit}
+          credit={totals.credit}
+          count={totals.count}
+          dateFrom={appliedFilters.dateFrom}
+          dateTo={appliedFilters.dateTo}
+        />
+
         {/* -------------- TABLE -------------- */}
-        {loading || (ledgerLoading && transactions.length === 0) ? (
+        {loading || ledgerLoading ? (
           <PageLoader />
         ) : (
           <div className="relative overflow-x-auto mt-5 ">
@@ -453,9 +457,7 @@ const ProcessDetails = () => {
                             : data.debit}
                         </td>
                         <td className="px-2 py-2 md:px-4 md:py-3 lg:px-6 lg:py-4 font-medium text-xs md:text-sm">
-                          {data.balance === 0 || data.balance === null
-                            ? "-"
-                            : data.balance}
+                          <LedgerBalanceCell row={data} />
                         </td>
                         {data.orderId && data.orderId !== "" && !isPenaltyEntry ? (
                           <td className="pl-4 md:pl-6 lg:pl-10 py-2 md:py-3 lg:py-4 flex items-center  gap-3">
@@ -516,12 +518,14 @@ const ProcessDetails = () => {
             </table>
           </div>
         )}
-        <Pagination
-          currentPage={pagination.page}
-          totalPages={pagination.totalPages}
-          totalRecords={pagination.totalRecords}
-          pageSize={pagination.limit}
-        />
+        {!loading && !ledgerLoading && (
+          <Pagination
+            currentPage={pagination.page}
+            totalPages={pagination.totalPages}
+            totalRecords={pagination.totalRecords}
+            pageSize={pagination.limit}
+          />
+        )}
       </section>
 
       {deleteModal && (

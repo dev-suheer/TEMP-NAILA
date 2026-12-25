@@ -690,45 +690,6 @@ const findAccountForCategory = (category, id, session, invalidMessage) => {
   throw new Error(invalidMessage);
 };
 
-export const markAsPaid = async (req, res, next) => {
-  const session = await mongoose.startSession();
-  try {
-    await session.withTransaction(async () => {
-      const { id, category } = req.body;
-      await verifyrequiredparams(req.body, ["id", "category"]);
-      const accountData = await findAccountForCategory(
-        category,
-        id,
-        session,
-        "Need to Work On Category yet"
-      );
-      if (!accountData) throw new CustomError("Account not found", 404);
-
-      //UPDATING ACCOUNT STATUS
-      accountData.virtual_account.status = "Paid";
-
-      const historydata = {
-        date: today,
-        particular: `Account marked as paid`,
-        credit: accountData.virtual_account.total_credit,
-        balance: 0,
-        orderId: "",
-        debit: accountData.virtual_account.total_debit,
-      };
-
-      //UPDATING ACC BALANCE
-      accountData.virtual_account.total_balance = 0;
-      await accountData.save({ session });
-      await addEntries(ledgerTypeForCategory(category), accountData._id, [historydata], { session });
-    });
-    res.status(200).json({ success: true, message: "Account marked as paid" });
-  } catch (error) {
-    next(error);
-  } finally {
-    session.endSession();
-  }
-};
-
 export const applyDiscountOnProcessAccount = async (req, res, next) => {
   const session = await mongoose.startSession();
   try {

@@ -22,6 +22,7 @@ import AccountFilters, {
 } from "../../Component/AccountFilters/Accountfilters";
 import useLedgerTransactions from "../../Utils/useLedgerTransactions";
 import Pagination from "../../Component/Common/Pagination";
+import LedgerBalanceCell from "../../Component/Common/LedgerBalanceCell";
 import PageLoader from "../../Component/Loader/PageLoader";
 import ThemedSelect from "../../Component/Common/select/ThemedSelect";
 import ButtonSpinner from "../../Component/Common/button/ButtonSpinner";
@@ -49,6 +50,7 @@ const EmployeeDetails = () => {
     applyFilters,
     resetFilters,
     reload,
+    appliedFilters,
     isFilterApplied,
     loading: ledgerLoading,
   } = useLedgerTransactions("employees", id);
@@ -291,9 +293,9 @@ const EmployeeDetails = () => {
 
         <p className="w-full bg-gray-300 h-px mt-5"></p>
 
-        {!Employee?.pastEmploye && (
-          <div className="tabs my-5 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-            <div className="flex items-center gap-3">
+        <div className="tabs my-5 flex flex-wrap items-center justify-between gap-3">
+          {!Employee?.pastEmploye && (
+            <div className="flex flex-wrap items-center gap-3">
               <button
                 className="px-4 py-2.5 text-sm rounded bg-[#252525] dark:bg-gray-200 text-white dark:text-gray-800"
                 onClick={() => openModal("debit")}
@@ -313,50 +315,57 @@ const EmployeeDetails = () => {
                   Credit
                 </div>
               </button>
-            </div>
 
-            <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-end">
-              <input
-                type="month"
-                name="salaryMonth"
-                value={formData.salaryMonth || ""}
-                onChange={handleChange}
-                className="rounded border border-gray-300 bg-gray-50 px-3 py-2.5 text-sm text-gray-900 focus:border-gray-400 focus:outline-none focus:ring-0 dark:bg-gray-700 dark:text-gray-100"
+              <span
+                aria-hidden="true"
+                className="hidden h-6 w-px bg-gray-300 sm:block dark:bg-gray-600"
               />
-              <button
-                className={`rounded px-4 py-2.5 text-sm text-white ${
-                  !formData.salaryMonth || calculateSalaryLoading
-                    ? "cursor-not-allowed bg-gray-400"
-                    : "bg-[#252525] hover:bg-gray-700 dark:bg-gray-200 dark:text-gray-800"
-                }`}
-                onClick={handleCalculateSalary}
-                disabled={!formData.salaryMonth || calculateSalaryLoading}
-              >
-                <div className="flex items-center justify-center gap-2">
-                  {calculateSalaryLoading ? <ButtonSpinner /> : <GoPlus />}
-                  Credit Salary
-                </div>
-              </button>
-            </div>
-          </div>
-        )}
 
-        <div className="mb-4 flex flex-wrap justify-end gap-3">
-          <FilteredAccountTotals
-            show={isFilterApplied}
-            debit={totals.debit}
-            credit={totals.credit}
-            count={totals.count}
-          />
+              <div className="flex items-center">
+                <input
+                  type="month"
+                  name="salaryMonth"
+                  value={formData.salaryMonth || ""}
+                  onChange={handleChange}
+                  className="h-10 rounded-l border border-r-0 border-gray-300 bg-gray-50 px-3 text-sm text-gray-900 focus:border-gray-400 focus:outline-none focus:ring-0 dark:bg-gray-700 dark:text-gray-100"
+                />
+                <button
+                  className={`h-10 rounded-r px-4 py-2.5 text-sm text-white ${
+                    !formData.salaryMonth || calculateSalaryLoading
+                      ? "cursor-not-allowed bg-gray-400"
+                      : "bg-[#252525] hover:bg-gray-700 dark:bg-gray-200 dark:text-gray-800"
+                  }`}
+                  onClick={handleCalculateSalary}
+                  disabled={!formData.salaryMonth || calculateSalaryLoading}
+                >
+                  <div className="flex items-center justify-center gap-2">
+                    {calculateSalaryLoading ? <ButtonSpinner /> : <GoPlus />}
+                    Credit Salary
+                  </div>
+                </button>
+              </div>
+            </div>
+          )}
+
           <AccountFilters
             filters={filters}
             onChange={setFilters}
             onSearch={applyFilters}
             onReset={resetFilters}
+            active={isFilterApplied}
           />
         </div>
 
-        {loading || (ledgerLoading && transactions.length === 0) ? (
+        <FilteredAccountTotals
+          show={isFilterApplied && !ledgerLoading}
+          debit={totals.debit}
+          credit={totals.credit}
+          count={totals.count}
+          dateFrom={appliedFilters.dateFrom}
+          dateTo={appliedFilters.dateTo}
+        />
+
+        {loading || ledgerLoading ? (
           <PageLoader />
         ) : (
           <div className="relative overflow-x-auto mt-5">
@@ -414,7 +423,7 @@ const EmployeeDetails = () => {
                           {data.debit === 0 ? "-" : data.debit}
                         </td>
                         <td className="px-2 py-2 md:px-4 md:py-3 lg:px-6 lg:py-4 font-medium text-xs md:text-sm">
-                          {data.balance === 0 ? "-" : data.balance}
+                          <LedgerBalanceCell row={data} />
                         </td>                     
                           <td className=" px-6 py-4">
                             <MdOutlineDelete
@@ -435,12 +444,14 @@ const EmployeeDetails = () => {
           </div>
         )}
 
-        <Pagination
-          currentPage={pagination.page}
-          totalPages={pagination.totalPages}
-          totalRecords={pagination.totalRecords}
-          pageSize={pagination.limit}
-        />
+        {!loading && !ledgerLoading && (
+          <Pagination
+            currentPage={pagination.page}
+            totalPages={pagination.totalPages}
+            totalRecords={pagination.totalRecords}
+            pageSize={pagination.limit}
+          />
+        )}
 
         {/* CREDIT DEBIT MODAL */}
         {isOpen && (

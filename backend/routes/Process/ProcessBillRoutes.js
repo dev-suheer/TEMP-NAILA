@@ -11,7 +11,6 @@ import {
   getAllProcessBills,
   getLastAdditionalExpenditure,
   getProcessillById,
-  markAsPaid,
   temporaryAcoountUpdate,
 } from "../../controllers/Process/ProcessBillsController.js";
 
@@ -46,11 +45,6 @@ processBillRouter.post(
     "/deleteBillAndProcessOrder",
     superAdminAndAdminOnly,
     deleteBillAndProcessOrder
-  );
-  processBillRouter.post(
-    "/markAsPaid",
-    superAdminAndAdminOnly,
-    markAsPaid
   );
   processBillRouter.post(
     "/applyDiscountOnProcessAccount",

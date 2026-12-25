@@ -142,13 +142,13 @@ const CashBook = () => {
 
             {role === Roles.SUPER_ADMIN ? (
                    
-                      <ThemedSelect className="w-full"
+                      <ThemedSelect className="min-w-[11rem]"
                         id="branchId"
                         name='branchId'
                         value={filters.branchId}
                         onChange={handleChangeFilters}
                       >
-                        <option value="">Select Branch</option>
+                        <option value="" disabled>Select Branch</option>
                         {Branches?.map((data) => (
                           <option key={data.id} value={data.id}>
                             {data.branchName}

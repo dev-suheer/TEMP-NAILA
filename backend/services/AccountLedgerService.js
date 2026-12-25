@@ -21,12 +21,27 @@ export const LedgerType = {
   EMPLOYEES: "employees",
 };
 
+//HOW ONE ENTRY MOVES THE ACCOUNT BALANCE, AS effect(row) IN JS AND effectExpr IN AN AGGREGATION. A null AMOUNT COUNTS AS 0.
+//SAME FORMULAS AS THE ACCOUNT TOTALS: BUYERS debit - credit (utils/buyers.js), THE OTHER ACCOUNTS credit - debit
+//(utils/accounting.js), EMPLOYEES credit - debit (EmployController). EMPLOYEE SALARY ROWS DO NOT MOVE THE BALANCE AND
+//HAVE NONE OF THEIR OWN: effect(row) IS null FOR THEM
+const amountExpr = (field) => ({ $ifNull: [`$${field}`, 0] });
+const balanceRule = (plus, minus, { skipSalary = false } = {}) => {
+  const difference = { $subtract: [amountExpr(plus), amountExpr(minus)] };
+  return {
+    effect: (row) => (skipSalary && row.salaryTransaction === true ? null : (row[plus] ?? 0) - (row[minus] ?? 0)),
+    effectExpr: skipSalary ? { $cond: [{ $eq: ["$salaryTransaction", true] }, 0, difference] } : difference,
+  };
+};
+const DEBIT_MINUS_CREDIT = balanceRule("debit", "credit");
+const CREDIT_MINUS_DEBIT = balanceRule("credit", "debit");
+
 export const ledgers = {
-  [LedgerType.BUYERS]: { accountModel: BuyersModel, txnModel: BuyerTransactionsModel, legacyField: "credit_debit_history" },
-  [LedgerType.SELLERS]: { accountModel: SellersModel, txnModel: SellerTransactionsModel, legacyField: "credit_debit_history" },
-  [LedgerType.PROCESS]: { accountModel: processBillsModel, txnModel: ProcessAccountTransactionsModel, legacyField: "credit_debit_history" },
-  [LedgerType.PICTURES]: { accountModel: PicruresAccountModel, txnModel: PictureAccountTransactionsModel, legacyField: "credit_debit_history" },
-  [LedgerType.EMPLOYEES]: { accountModel: EmployeModel, txnModel: EmployeeTransactionsModel, legacyField: "financeData" },
+  [LedgerType.BUYERS]: { accountModel: BuyersModel, txnModel: BuyerTransactionsModel, legacyField: "credit_debit_history", balanceRule: DEBIT_MINUS_CREDIT },
+  [LedgerType.SELLERS]: { accountModel: SellersModel, txnModel: SellerTransactionsModel, legacyField: "credit_debit_history", balanceRule: CREDIT_MINUS_DEBIT },
+  [LedgerType.PROCESS]: { accountModel: processBillsModel, txnModel: ProcessAccountTransactionsModel, legacyField: "credit_debit_history", balanceRule: CREDIT_MINUS_DEBIT },
+  [LedgerType.PICTURES]: { accountModel: PicruresAccountModel, txnModel: PictureAccountTransactionsModel, legacyField: "credit_debit_history", balanceRule: CREDIT_MINUS_DEBIT },
+  [LedgerType.EMPLOYEES]: { accountModel: EmployeModel, txnModel: EmployeeTransactionsModel, legacyField: "financeData", balanceRule: balanceRule("credit", "debit", { skipSalary: true }) },
 };
 
 const getLedger = (type) => {
@@ -77,10 +92,39 @@ export const findEntry = async (type, accountId, filter, { session } = {}) => {
   return withDefaults(txnModel, await query);
 };
 
+const sumEffects = async (txnModel, rule, match) => {
+  const [row] = await txnModel.aggregate([{ $match: match }, { $group: { _id: null, total: { $sum: rule.effectExpr } } }]);
+  return row?.total ?? 0;
+};
+
+//THE LIST ORDER IS { day: -1, seq: -1 } WITH null DAYS LAST, SO A ROW'S BALANCE IS THE SUM OF THE EFFECTS OF IT AND OF
+//EVERY ROW BELOW IT IN THE WHOLE HISTORY. A PAGE (FILTERED OR NOT) IS A CONTIGUOUS SLICE OF THAT ORDER: START FROM THE
+//SUM OF THE ROWS OLDER THAN ITS OLDEST ROW, THEN WALK UP. THE STORED balance IS A SNAPSHOT TAKEN AT SAVE TIME AND IS
+//LEFT AS IT IS
+const addRunningBalances = async (txnModel, rule, account, rows) => {
+  if (!rows.length) return;
+  const oldest = rows[rows.length - 1];
+  const older =
+    oldest.day == null
+      ? { day: null, seq: { $lt: oldest.seq } }
+      : { $or: [{ day: { $lt: oldest.day } }, { day: oldest.day, seq: { $lt: oldest.seq } }, { day: null }] };
+  let running = await sumEffects(txnModel, rule, { ...account, ...older });
+  for (let i = rows.length - 1; i >= 0; i -= 1) {
+    const effect = rule.effect(rows[i]);
+    if (effect === null) {
+      rows[i].runningBalance = null;
+      continue;
+    }
+    running += effect;
+    rows[i].runningBalance = running;
+  }
+};
+
 export const listEntries = async (type, accountId, { dateFrom, dateTo, page, limit } = {}) => {
-  const { txnModel } = getLedger(type);
+  const { txnModel, balanceRule: rule } = getLedger(type);
   const pagination = getPaginationParams({ page, limit });
-  const query = { accountId: new mongoose.Types.ObjectId(String(accountId)) };
+  const account = { accountId: new mongoose.Types.ObjectId(String(accountId)) };
+  const query = { ...account };
   const range = buildDateRangeQuery(dateFrom, dateTo);
   if (range) query.day = range;
 
@@ -97,12 +141,15 @@ export const listEntries = async (type, accountId, { dateFrom, dateTo, page, lim
     ]),
   ]);
 
+  const transactions = rows.map((row) => {
+    const full = withDefaults(txnModel, row);
+    return { ...full, id: String(full._id) };
+  });
+  await addRunningBalances(txnModel, rule, account, transactions);
+
   const totals = { debit: agg?.debit ?? 0, credit: agg?.credit ?? 0, count: agg?.count ?? 0 };
   return {
-    transactions: rows.map((row) => {
-      const full = withDefaults(txnModel, row);
-      return { ...full, id: String(full._id) };
-    }),
+    transactions,
     page: pagination.page,
     limit: pagination.limit,
     totalRecords: totals.count,

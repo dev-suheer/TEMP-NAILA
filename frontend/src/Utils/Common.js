@@ -53,6 +53,15 @@ export const formatReadableDate = (value) => {
   return date.tz("Asia/Karachi").format("ddd, DD MMM YYYY");
 };
 
+export const formatReadableDateTime = (value) => {
+  if (!value) return "--";
+
+  const date = moment(value);
+  if (!date.isValid()) return "--";
+
+  return date.tz("Asia/Karachi").format("ddd, DD MMM YYYY, h:mm A");
+};
+
 
 export const accountStatusOptions = [
   { value: "", label: "All" },
