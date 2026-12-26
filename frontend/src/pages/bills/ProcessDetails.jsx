@@ -21,6 +21,9 @@ import Chip from "../../Component/Common/Chip";
 import AccountFilters, {
   FilteredAccountTotals,
 } from "../../Component/AccountFilters/Accountfilters";
+import LedgerPdfButton from "../../Component/AccountFilters/LedgerPdfButton";
+import { LEDGER_PDF_URLS } from "../../features/LedgerSlice";
+import { Roles } from "../../constants/Roles";
 import { formatReadableDate } from "../../Utils/Common";
 import useLedgerTransactions from "../../Utils/useLedgerTransactions";
 import Pagination from "../../Component/Common/Pagination";
@@ -31,6 +34,7 @@ import ButtonSpinner from "../../Component/Common/button/ButtonSpinner";
 const ProcessDetails = () => {
   const dispatch = useDispatch();
   const { id, category } = useParams();
+  const { role } = useSelector((state) => state.auth);
   const [deleteModal, setDeleteModal] = useState(false);
   const [processClaimModal, setprocessClaimModal] = useState(false);
   const [selectedId, setSelectedId] = useState("");
@@ -378,7 +382,15 @@ const ProcessDetails = () => {
             onSearch={applyFilters}
             onReset={resetFilters}
             active={isFilterApplied}
-          />
+          >
+            {role === Roles.SUPER_ADMIN && (
+              <LedgerPdfButton
+                url={`${LEDGER_PDF_URLS[category === "Pictures" ? "pictures" : "process"]}/${id}`}
+                dateFrom={appliedFilters.dateFrom}
+                dateTo={appliedFilters.dateTo}
+              />
+            )}
+          </AccountFilters>
       </div>
 
         <FilteredAccountTotals

@@ -1,6 +1,6 @@
 import express from "express";
-import { listEntriesHandler, LedgerType } from "../../services/AccountLedgerService.js";
-import { superAdminAndAdminOnly } from "../../middleware/Auth.js";
+import { listEntriesHandler, LedgerType, statementPdfHandler } from "../../services/AccountLedgerService.js";
+import { superAdminAndAdminOnly, superAdminOnly } from "../../middleware/Auth.js";
 import {
   applyDiscountOnProcessAccount,
   claimProcessAccount,
@@ -71,6 +71,12 @@ processBillRouter.get(
   "/getProcessAccountTransactions/:id",
   superAdminAndAdminOnly,
   listEntriesHandler(LedgerType.PROCESS)
+);
+
+processBillRouter.get(
+  "/getProcessStatementPdf/:id",
+  superAdminOnly,
+  statementPdfHandler(LedgerType.PROCESS)
 );
 
 export default processBillRouter;

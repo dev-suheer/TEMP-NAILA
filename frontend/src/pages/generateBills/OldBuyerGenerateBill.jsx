@@ -25,7 +25,7 @@ const OldBuyerGenerateBill = () => {
   const { user } = useSelector((state) => state.auth);
   const { Branches } = useSelector((state) => state.InStock);
   const PackagingData = useSelector((state) => state.InStock?.Bags);
-  const { pdfLoading, generateBillloading } = useSelector(
+  const { generateBillloading } = useSelector(
     (state) => state.BuyerBills
   );
   const { BuyerById } = useSelector((state) => state.Buyer);
@@ -929,7 +929,7 @@ const OldBuyerGenerateBill = () => {
 
             {/* SUBMIT BUTTON */}
             <div className="flex justify-center gap-x-4 pt-6">
-              {pdfLoading || generateBillloading ? (
+              {generateBillloading ? (
                 <button
                   disabled
                   type="submit"

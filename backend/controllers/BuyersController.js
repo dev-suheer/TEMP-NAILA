@@ -9,7 +9,6 @@ import {
 import { ReturnSuitModel } from "../models/Returns/ReturnModel.js";
 import { UserModel } from "../models/User.Model.js";
 import { setMongoose } from "../utils/Mongoose.js";
-import generatePDF from "../utils/GeneratePdf.js";
 import moment from "moment-timezone";
 import { virtualAccountsService } from "../services/VirtualAccountsService.js";
 import { cashBookService } from "../services/CashbookService.js";
@@ -986,24 +985,6 @@ export const validateAndGetOldBuyerData = async (req, res, next) => {
     if (!oldBuyerData) throw new Error("No Data Found With This Buyer Name");
     setMongoose();
     return res.status(200).json({ success: true, oldBuyerData });
-  } catch (error) {
-    return res.status(500).json({ error: error.message });
-  }
-};
-
-export const generatePdfFunction = async (req, res, next) => {
-  try {
-    const data = req.body;
-    const pdfBuffer = await generatePDF(data.modifiedBillData);
-
-    res.setHeader("Content-Type", "application/pdf");
-    res.setHeader(
-      "Content-Disposition",
-      `attachment; filename="${data.modifiedBillData.name}.pdf"`
-    );
-    res.setHeader("Content-Length", pdfBuffer.length);
-
-    return res.status(200).end(pdfBuffer);
   } catch (error) {
     return res.status(500).json({ error: error.message });
   }

@@ -250,14 +250,12 @@ const ExpenseStats = () => {
             <h1 className="text-gray-800 dark:text-gray-200 text-xl md:text-2xl lg:text-3xl font-medium">
               Expense Statistics
             </h1>
-            <p className="mt-2 text-sm font-medium text-gray-500 dark:text-gray-400">
-              Track branch expense trends and category spend
-            </p>
+        
           </div>
 
           <div className="flex items-center gap-2 rounded-md border border-gray-200 bg-gray-50 px-3 py-2 dark:border-gray-700 dark:bg-gray-800">
             <IoCalendarOutline className="text-gray-500 dark:text-gray-300" />
-            <ThemedSelect variant="ghost" className="w-20"
+            <ThemedSelect variant="ghost" className="w-24"
               name="year"
               value={selectedYear}
               onChange={(e) => setSelectedYear(e.target.value)}

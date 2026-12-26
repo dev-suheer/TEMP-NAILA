@@ -200,45 +200,14 @@ const Expense = () => {
   return (
     <>
       <section className="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-600 mt-7 mb-0 mx-2 px-2 md:mx-4 md:px-4 lg:mx-6 lg:px-5 py-6 min-h-[70vh] rounded-lg">
-        <div className="tabs flex justify-between items-center ">
-          <div className="tabs_button flex flex-wrap gap-1">
-            {/* CHECK ONLY SUPERADMIN CAN SEE ALL */}
-            {user?.user?.role === "superadmin" ? (
-              <>
-                {Branches?.map((branch) => (
-                  <Link
-                    to={`/dashboard/expense${buildPaginationQuery(searchParams, { page: 1, limit })}`}
-                    key={branch?.id}
-                    className={`border border-gray-500 px-5 py-2 mx-2 text-sm rounded-md ${
-                      selectedBranchId === branch?.id
-                        ? "dark:bg-white bg-gray-700 dark:text-black text-gray-100"
-                        : ""
-                    }`}
-                    onClick={() => handleBranchClick(branch?.id)}
-                  >
-                    {branch?.branchName}
-                  </Link>
-                ))}
-              </>
-            ) : (
-              <>
-                {/* THIS SHOWS TO ADMIN & USER */}
-                {Branches?.map((branch) => (
-                  <button
-                    disabled
-                    className={`border border-gray-500 px-5 py-2 mx-2 text-sm rounded-md cursor-default ${"dark:bg-white bg-gray-700 dark:text-black text-gray-100"}`}
-                  >
-                    {branch?.branchName}
-                  </button>
-                ))}
-              </>
-            )}
-          </div>
-        </div>
+        {/* -------------- HEADER -------------- */}
         <div className="header flex flex-wrap justify-between items-center gap-3 pt-4 md:pt-6 mx-2">
-          <h1 className="text-gray-800 dark:text-gray-200 text-xl md:text-2xl lg:text-3xl font-medium">
-            Expense
-          </h1>
+          <div>
+            <h1 className="text-gray-800 dark:text-gray-200 text-xl md:text-2xl lg:text-3xl font-medium">
+              Expense
+            </h1>
+            
+          </div>
 
           <div className="flex items-center gap-3">
             <Link
@@ -268,6 +237,44 @@ const Expense = () => {
         </div>
 
         <p className="w-full bg-gray-300 h-px mt-5"></p>
+
+        {/* -------------- BRANCH TABS -------------- */}
+        <div className="my-5 flex flex-wrap items-center justify-between gap-3">
+          <div className="tabs_button flex flex-wrap gap-2">
+            {/* CHECK ONLY SUPERADMIN CAN SEE ALL */}
+            {user?.user?.role === "superadmin" ? (
+              <>
+                {Branches?.map((branch) => (
+                  <Link
+                    to={`/dashboard/expense${buildPaginationQuery(searchParams, { page: 1, limit })}`}
+                    key={branch?.id}
+                    className={`border px-5 py-2 text-sm font-medium rounded-md transition-colors ${
+                      selectedBranchId === branch?.id
+                        ? "dark:bg-white bg-gray-700 dark:text-black text-gray-100 border-gray-700"
+                        : "border-gray-300 text-gray-700 hover:bg-gray-100 dark:border-gray-700 dark:text-gray-200 dark:hover:bg-gray-800"
+                    }`}
+                    onClick={() => handleBranchClick(branch?.id)}
+                  >
+                    {branch?.branchName}
+                  </Link>
+                ))}
+              </>
+            ) : (
+              <>
+                {/* THIS SHOWS TO ADMIN & USER */}
+                {Branches?.map((branch) => (
+                  <button
+                    disabled
+                    key={branch?.id}
+                    className="border border-gray-700 px-5 py-2 text-sm font-medium rounded-md cursor-default dark:bg-white bg-gray-700 dark:text-black text-gray-100"
+                  >
+                    {branch?.branchName}
+                  </button>
+                ))}
+              </>
+            )}
+          </div>
+        </div>
 
         <>
           <div className="mt-5 rounded-lg border border-gray-200 bg-gray-50 p-3 dark:border-gray-700 dark:bg-gray-800/60">

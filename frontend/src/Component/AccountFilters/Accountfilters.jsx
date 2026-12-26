@@ -18,6 +18,7 @@ const AccountFilters = ({
   onSearch,
   onReset,
   active = false,
+  children,
 }) => {
   const id = useId();
 
@@ -86,19 +87,17 @@ const AccountFilters = ({
       >
         <GrPowerReset size={16} />
       </button>
+
+      {children}
     </div>
   );
 };
 
-// Filter dates are plain "YYYY-MM-DD" days, so format them as-is: converting
-// to a time zone could shift the day.
 const formatFilterDate = (value) => {
   const date = moment(value, "YYYY-MM-DD", true);
   return date.isValid() ? date.format("DD MMM YYYY") : "";
 };
 
-// Matches how the filter is applied: a single date means that one day, and a
-// reversed range is taken in order.
 const describeRange = (dateFrom, dateTo) => {
   let from = formatFilterDate(dateFrom);
   let to = formatFilterDate(dateTo);

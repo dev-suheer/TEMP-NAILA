@@ -15,6 +15,9 @@ import { MdOutlineDiscount } from "react-icons/md";
 import AccountFilters, {
   FilteredAccountTotals,
 } from "../../Component/AccountFilters/Accountfilters";
+import LedgerPdfButton from "../../Component/AccountFilters/LedgerPdfButton";
+import { LEDGER_PDF_URLS } from "../../features/LedgerSlice";
+import { Roles } from "../../constants/Roles";
 import AccountDiscountModal from "./AccountDiscountModal";
 import { formatReadableDate } from "../../Utils/Common";
 import useLedgerTransactions from "../../Utils/useLedgerTransactions";
@@ -44,6 +47,7 @@ const getTransactionBillDetailsPayload = (transaction) => {
 
 const BuyersDetails = () => {
   const { id } = useParams();
+  const { role } = useSelector((state) => state.auth);
   const dispatch = useDispatch();
   const {
     loading,
@@ -304,7 +308,15 @@ const BuyersDetails = () => {
             onSearch={applyFilters}
             onReset={resetFilters}
             active={isFilterApplied}
-          />
+          >
+            {role === Roles.SUPER_ADMIN && (
+              <LedgerPdfButton
+                url={`${LEDGER_PDF_URLS.buyers}/${id}`}
+                dateFrom={appliedFilters.dateFrom}
+                dateTo={appliedFilters.dateTo}
+              />
+            )}
+          </AccountFilters>
         </div>
 
         <FilteredAccountTotals

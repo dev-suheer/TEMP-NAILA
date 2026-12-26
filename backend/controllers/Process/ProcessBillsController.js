@@ -1,7 +1,7 @@
 import mongoose from "mongoose";
 import { processBillsModel } from "../../models/Process/ProcessBillsModel.js";
 import { setMongoose } from "../../utils/Mongoose.js";
-import generatePDF from "../../utils/GeneratePdf.js";
+import { renderGatePassPdf } from "../../utils/pdf/gatePassPdf.js";
 import { EmbroideryModel } from "../../models/Process/EmbroideryModel.js";
 import { CalenderModel } from "../../models/Process/CalenderModel.js";
 import { CuttingModel } from "../../models/Process/CuttingModel.js";
@@ -521,7 +521,7 @@ export const generateGatePassPdfFunction = async (req, res, next) => {
       Object.entries(pdfData).filter(([_, v]) => v !== undefined)
     );
 
-    const pdfBuffer = await generatePDF(pdfData);
+    const pdfBuffer = await renderGatePassPdf(pdfData);
 
     res.setHeader("Content-Type", "application/pdf");
     res.setHeader(

@@ -1,5 +1,7 @@
 import mongoose from "mongoose";
+import CustomError from "../config/errors/CustomError.js";
 import { buildDateRangeQuery, getPaginationParams } from "../utils/Common.js";
+import { sendStatementPdf } from "../utils/pdf/ledgerStatementPdf.js";
 import { BuyersModel } from "../models/BuyersModel.js";
 import { SellersModel } from "../models/sellers/SellersModel.js";
 import { processBillsModel } from "../models/Process/ProcessBillsModel.js";
@@ -172,6 +174,91 @@ export const listEntriesHandler = (type) => async (req, res, next) => {
   } catch (error) {
     next(error);
   }
+};
+
+//STATEMENT FOR THE PDF: EVERY ROW OF THE PERIOD OLDEST FIRST, WITH THE BALANCE BEFORE THE PERIOD AS THE OPENING BALANCE.
+//OLDEST FIRST IS THE SCREEN'S ORDER REVERSED ({ day: 1, seq: 1 }, null DAYS FIRST), AND THE OPENING BALANCE IS THE SUM OF
+//EVERY ROW THE SCREEN COUNTS AS OLDER THAN THE PERIOD, SO EACH ROW'S BALANCE MATCHES ITS runningBalance ON THE SCREEN
+const PROCESS_CATEGORY_LABELS = { Calender: "Calendar" };
+const statementAccounts = {
+  [LedgerType.BUYERS]: { nameField: "name", typeLabel: () => "Buyer" },
+  [LedgerType.SELLERS]: { nameField: "name", typeLabel: () => "Seller" },
+  [LedgerType.PROCESS]: {
+    nameField: "partyName",
+    typeLabel: ({ process_Category: category }) =>
+      category ? `Process · ${PROCESS_CATEGORY_LABELS[category] ?? category}` : "Process",
+  },
+  [LedgerType.PICTURES]: { nameField: "partyName", typeLabel: () => "Pictures" },
+};
+
+export const getStatement = async (type, accountId, { dateFrom, dateTo } = {}) => {
+  const labels = statementAccounts[type];
+  if (!labels) throw new CustomError(`No statement for ${type} accounts`, 400);
+  const { accountModel, txnModel, balanceRule: rule } = getLedger(type);
+  const id = new mongoose.Types.ObjectId(String(accountId));
+
+  const account = await accountModel.findById(id).select(`${labels.nameField} process_Category`).lean();
+  if (!account) throw new CustomError("Account not found", 404);
+
+  const range = buildDateRangeQuery(dateFrom, dateTo);
+  const [rows, opening] = await Promise.all([
+    txnModel
+      .find(range ? { accountId: id, day: range } : { accountId: id })
+      .sort({ day: 1, seq: 1 })
+      .select("day particular credit debit")
+      .lean(),
+    range ? sumEffects(txnModel, rule, { accountId: id, $or: [{ day: { $lt: range.$gte } }, { day: null }] }) : 0,
+  ]);
+
+  let balance = opening;
+  const totals = { credit: 0, debit: 0 };
+  const statementRows = rows.map((row) => {
+    balance += rule.effect(row);
+    totals.credit += row.credit ?? 0;
+    totals.debit += row.debit ?? 0;
+    return { day: row.day ?? null, particular: row.particular ?? "", credit: row.credit ?? 0, debit: row.debit ?? 0, balance };
+  });
+
+  return {
+    account: { name: account[labels.nameField] ?? "", typeLabel: labels.typeLabel(account) },
+    period: range ? { from: range.$gte, to: range.$lte } : null,
+    rows: statementRows,
+    opening,
+    closing: balance,
+    totals,
+  };
+};
+
+// dateFrom / dateTo for a statement: plain strings only (as for the list), and each one given must be a real YYYY-MM-DD day.
+const isRealDay = (value) => {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const date = new Date(`${value}T00:00:00Z`);
+  return !Number.isNaN(date.getTime()) && date.toISOString().startsWith(value);
+};
+const toRealDay = (value) => {
+  if (!value) return undefined;
+  if (!isRealDay(value)) throw new CustomError("Invalid date", 400);
+  return value;
+};
+export const readStatementQuery = (query = {}) => {
+  const { dateFrom, dateTo } = stringListParams(query);
+  return { dateFrom: toRealDay(dateFrom), dateTo: toRealDay(dateTo) };
+};
+
+// Errors before the PDF starts are answered as JSON; once it has started, the download is cut short instead.
+const sendStatement = async (res, loadStatement) => {
+  try {
+    await sendStatementPdf(res, await loadStatement());
+  } catch (error) {
+    if (res.headersSent) return res.destroy(error);
+    return res.status(error.status || 500).json({ error: error.message });
+  }
+};
+
+export const statementPdfHandler = (type) => async (req, res) => {
+  const { id } = req.params;
+  if (!mongoose.isValidObjectId(id)) return res.status(400).json({ error: "Invalid account id" });
+  return sendStatement(res, () => getStatement(type, id, readStatementQuery(req.query)));
 };
 
 export const getEmployeeBalances = async (employeeIds, { session } = {}) => {

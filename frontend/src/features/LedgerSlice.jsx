@@ -10,6 +10,13 @@ const LEDGER_URLS = {
   employees: "/api/employ/getEmployeeTransactions",
 };
 
+export const LEDGER_PDF_URLS = {
+  buyers: "/api/buyers/getBuyerStatementPdf",
+  sellers: "/api/sellerRouter/getSellerStatementPdf",
+  process: "/api/processBillRouter/getProcessStatementPdf",
+  pictures: "/api/process/pictures/getPictureStatementPdf",
+};
+
 export const getLedgerTransactionsAsync = createAsyncThunk(
   "get/ledgerTransactions",
   async ({ type, id, page, limit, dateFrom, dateTo }, { rejectWithValue }) => {
