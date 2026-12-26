@@ -7,7 +7,6 @@ const generateBuyerBillUrl = "/api/buyers/generateBuyersBillandAddBuyer";
 const generateOldBuyerBillUrl = "/api/buyers/generateBillForOldbuyer";
 const getSuitFromDesignUrl = "/api/buyers/validateD_NoAndGetSuitData";
 const validateOldBuyerUrl = "/api/buyers/validateAndGetOldBuyerData";
-const generatePdf = "/api/buyers/generatePdfFunction";
 
 // GENERATE BUYER BILL THUNK
 export const generateBuyerBillAsync = createAsyncThunk(
@@ -67,47 +66,6 @@ export const validateOldBuyerAsync = createAsyncThunk(
   }
 );
 
-// DOWNLOAD PDF file
-const downloadPDF = (response) => {
-  if (response.headers && response.data) {
-    const blob = new Blob([response.data], {
-      type: response.headers["content-type"],
-    });
-    const url = window.URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.href = url;
-
-    const contentDisposition = response.headers["content-disposition"];
-    const filenameMatch =
-      contentDisposition && contentDisposition.match(/filename="(.+)"/);
-    const filename = filenameMatch ? filenameMatch[1] : "invoice.pdf";
-
-    link.setAttribute("download", filename);
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-  } else {
-    throw new Errorr("Invalid response format");
-  }
-};
-
-export const generatePdfAsync = createAsyncThunk(
-  "buyers/pdf",
-  async (modifiedBillData) => {
-    try {
-      const response = await axios.post(
-        generatePdf,
-        { modifiedBillData },
-        { responseType: "arraybuffer" }
-      );
-      downloadPDF(response);
-      return response;
-    } catch (error) {
-      toast.error(error.response?.data?.error || "Error downloading PDF");
-    }
-  }
-);
-
 // INITIAL STATE
 const initialState = {
   BuyerBill: [],
@@ -116,7 +74,6 @@ const initialState = {
   OldBuyerData: [],
   getBuyerLoading: false,
   loading: false,
-  pdfLoading: false,
   generateBillloading: false,
 };
 
@@ -161,14 +118,6 @@ const GenerateBillSlice = createSlice({
       .addCase(validateOldBuyerAsync.fulfilled, (state, action) => {
         state.getBuyerLoading = false;
         state.OldBuyerData = action.payload;
-      })
-
-      //DOWNLOAD PDF
-      .addCase(generatePdfAsync.pending, (state) => {
-        state.pdfLoading = true;
-      })
-      .addCase(generatePdfAsync.fulfilled, (state, action) => {
-        state.pdfLoading = false;
       });
   },
 });

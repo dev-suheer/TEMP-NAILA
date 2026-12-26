@@ -3,14 +3,12 @@ import assert from "node:assert/strict";
 import mongoose from "mongoose";
 import { startTestDb, stopTestDb, clearTestDb } from "./helpers/db.js";
 import { callHandler } from "./helpers/http.js";
-import { processAccountFields, pictureAccountFields } from "./helpers/fixtures.js";
+import { processAccountFields } from "./helpers/fixtures.js";
 import { processBillsModel } from "../models/Process/ProcessBillsModel.js";
-import { PicruresAccountModel } from "../models/Process/PicturesModel.js";
 import { listEntries, listEntriesHandler, LedgerType } from "../services/AccountLedgerService.js";
 import {
   claimProcessAccount,
   deleteClaimProcessAccount,
-  markAsPaid,
   applyDiscountOnProcessAccount,
 } from "../controllers/Process/ProcessBillsController.js";
 import { applyPackingPenalties, reversePackingPenalties } from "../controllers/Process/B_PairController.js";
@@ -23,10 +21,6 @@ const owing = { total_debit: 1000, total_credit: 200, total_balance: -800, statu
 
 const seedProcess = async () => {
   const [account] = await processBillsModel.create([processAccountFields({ virtual_account: owing })]);
-  return account;
-};
-const seedPicture = async () => {
-  const [account] = await PicruresAccountModel.create([pictureAccountFields({ virtual_account: owing })]);
   return account;
 };
 const rows = async (type, account) => (await listEntries(type, account._id, {})).transactions;
@@ -71,21 +65,6 @@ test("deleting an unknown claim answers 404", async () => {
     body: { id: String(account._id), category: "Process", transactionId: String(new mongoose.Types.ObjectId()) },
   });
   assert.equal(res.status, 404);
-});
-
-test("mark as paid on a pictures account", async () => {
-  const account = await seedPicture();
-  const res = await callHandler(markAsPaid, { body: { id: String(account._id), category: "Pictures" } });
-  assert.equal(res.status, 200);
-  const list = await rows(LedgerType.PICTURES, account);
-  assert.equal(list.length, 1);
-  assert.equal(list[0].particular, "Account marked as paid");
-  assert.equal(list[0].balance, 0);
-  assert.equal(list[0].credit, 200);
-  assert.equal(list[0].debit, 1000);
-  const fresh = await PicruresAccountModel.findById(account._id);
-  assert.equal(fresh.virtual_account.status, "Paid");
-  assert.equal(fresh.virtual_account.total_balance, 0);
 });
 
 test("discount adds a debit row", async () => {

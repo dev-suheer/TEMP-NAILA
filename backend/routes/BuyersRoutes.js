@@ -1,11 +1,11 @@
 import express from "express";
 import { superAdminOnly, verifyUser } from "../middleware/Auth.js";
+import { LedgerType, statementPdfHandler } from "../services/AccountLedgerService.js";
 import {
   applyDiscountOnBuyersAccount,
   deleteBuyerBill,
   generateBillForOldbuyer,
   generateBuyersBillandAddBuyer,
-  generatePdfFunction,
   getBuyerBillDetails,
   getBuyerBillHistoryForBranch,
   getBuyerById,
@@ -28,6 +28,7 @@ buyerRouter.post("/getBuyersForBranch", verifyUser, getBuyersForBranch);
 buyerRouter.get("/searchBuyersForBill", verifyUser, searchBuyersForBill);
 buyerRouter.post("/getBuyerById", verifyUser, getBuyerById);
 buyerRouter.get("/getBuyerTransactions/:id", verifyUser, getBuyerTransactions);
+buyerRouter.get("/getBuyerStatementPdf/:id", superAdminOnly, statementPdfHandler(LedgerType.BUYERS));
 buyerRouter.post("/getBuyerBillDetails", verifyUser, getBuyerBillDetails);
 buyerRouter.post(
   "/getReturnableBillsForBuyer",
@@ -49,7 +50,6 @@ buyerRouter.post(
   verifyUser,
   generateBillForOldbuyer
 );
-buyerRouter.post("/generatePdfFunction", verifyUser, generatePdfFunction);
 buyerRouter.post(
   "/getBuyerBillHistoryForBranch",
   verifyUser,

@@ -13,7 +13,6 @@ const getPicruresBillByIdURL = "/api/process/pictures/getPicruresBillById";
 const deletePictureOrderByIdURL = "/api/process/pictures/deletePictureOrderById";
 const deleteBillAndProcessOrderURL =
   "/api/processBillRouter/deleteBillAndProcessOrder";
-const markAsPaidURL = "/api/processBillRouter/markAsPaid";
 const applyDiscountOnProcessAccountURL = "/api/processBillRouter/applyDiscountOnProcessAccount";
 const applyClaimOnProcessAccountURL = "/api/processBillRouter/claimProcessAccount";
 const deleteClaimProcessAccountURL = "/api/processBillRouter/deleteClaimProcessAccount";
@@ -147,20 +146,6 @@ export const deletePicturesBillOrderAsync = createAsyncThunk(
   }
 );
 
-//MARK AS PAID
-export const markAsPaidAsync = createAsyncThunk(
-  "Process/markAsPaid",
-  async (data) => {
-    try {
-      const response = await axios.post(markAsPaidURL, data);
-      toast.success(response.data.message);
-      return response.data;
-    } catch (error) {
-      toast.error(error.response.data);
-    }
-  }
-);
-
 //Apply Discount
 export const applyDiscountAsync = createAsyncThunk(
   "Process/applyDiscount",
@@ -251,14 +236,6 @@ const ProcessBillSlice = createSlice({
         state.deleteLoadings = false;
       })
 
-
-      //MARK AS PAID ACCOUNT
-      .addCase(markAsPaidAsync.pending, (state, action) => {
-        state.deleteLoadings = true;
-      })
-      .addCase(markAsPaidAsync.fulfilled, (state, action) => {
-        state.deleteLoadings = false;
-      })
 
       
       //APPLY DISCOUNT ACCOUNT

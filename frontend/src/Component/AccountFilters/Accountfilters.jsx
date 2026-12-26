@@ -1,4 +1,7 @@
+import { useId } from "react";
+import moment from "moment-timezone";
 import { CiSearch } from "react-icons/ci";
+import { FiArrowRight } from "react-icons/fi";
 import { GrPowerReset } from "react-icons/gr";
 
 export const emptyAccountFilters = {
@@ -7,9 +10,18 @@ export const emptyAccountFilters = {
 };
 
 const dateInputClass =
-  "h-10 rounded-md border border-gray-300 bg-gray-50 pl-12 pr-2.5 text-sm font-medium text-gray-900 outline-none transition focus:border-gray-500 focus:bg-white focus:ring-0 dark:border-gray-500 dark:bg-gray-600 dark:text-white";
+  "w-[7.5rem] border-0 bg-transparent p-0 text-sm font-medium text-gray-900 focus:outline-none focus:ring-0 dark:text-white";
 
-const AccountFilters = ({ filters, onChange, onSearch, onReset }) => {
+const AccountFilters = ({
+  filters,
+  onChange,
+  onSearch,
+  onReset,
+  active = false,
+  children,
+}) => {
+  const id = useId();
+
   const handleChange = (event) => {
     const { name, value } = event.target;
     onChange({
@@ -19,25 +31,35 @@ const AccountFilters = ({ filters, onChange, onSearch, onReset }) => {
   };
 
   return (
-    <div className="flex flex-wrap items-center justify-end gap-2 rounded-lg border border-gray-200 bg-white p-2 shadow-sm dark:border-gray-600 dark:bg-gray-800">
-      <div className="relative">
-        <span className="pointer-events-none absolute left-2 top-1/2 -translate-y-1/2 text-xs font-semibold text-gray-500 dark:text-gray-300">
-          From
-        </span>
+    <div className="ml-auto flex items-center gap-2">
+      <div
+        className={`flex h-10 items-center gap-1.5 rounded border bg-white px-2.5 transition focus-within:border-gray-500 dark:bg-gray-700 ${
+          active
+            ? "border-gray-900 dark:border-gray-200"
+            : "border-gray-300 dark:border-gray-500"
+        }`}
+      >
+        <label htmlFor={`${id}-from`} className="sr-only">
+          From date
+        </label>
         <input
+          id={`${id}-from`}
           type="date"
           name="dateFrom"
           className={dateInputClass}
           value={filters.dateFrom}
           onChange={handleChange}
         />
-      </div>
-
-      <div className="relative">
-        <span className="pointer-events-none absolute left-2 top-1/2 -translate-y-1/2 text-xs font-semibold text-gray-500 dark:text-gray-300">
-          To
-        </span>
+        <FiArrowRight
+          aria-hidden="true"
+          size={14}
+          className="shrink-0 text-gray-400"
+        />
+        <label htmlFor={`${id}-to`} className="sr-only">
+          To date
+        </label>
         <input
+          id={`${id}-to`}
           type="date"
           name="dateTo"
           className={dateInputClass}
@@ -49,22 +71,42 @@ const AccountFilters = ({ filters, onChange, onSearch, onReset }) => {
       <button
         type="button"
         onClick={onSearch}
-        className="flex h-10 items-center justify-center gap-1.5 rounded-md bg-gray-900 px-3 text-sm font-medium text-white transition hover:bg-gray-800 dark:bg-gray-200 dark:text-gray-900"
+        aria-label="Apply date filter"
+        title="Search"
+        className="flex h-10 w-10 shrink-0 items-center justify-center rounded bg-[#252525] text-white transition hover:bg-gray-700 dark:bg-gray-200 dark:text-gray-800"
       >
         <CiSearch size={18} />
-        Search
       </button>
 
       <button
         type="button"
         onClick={onReset}
-        className="flex h-10 items-center justify-center gap-1.5 rounded-md border border-gray-300 bg-gray-50 px-3 text-sm font-medium text-gray-900 transition hover:bg-gray-100 dark:border-gray-500 dark:bg-gray-600 dark:text-white"
+        aria-label="Clear date filter"
+        title="Reset"
+        className="flex h-10 w-10 shrink-0 items-center justify-center rounded border border-gray-300 bg-white text-gray-900 transition hover:bg-gray-100 dark:border-gray-500 dark:bg-gray-600 dark:text-white"
       >
         <GrPowerReset size={16} />
-        Reset
       </button>
+
+      {children}
     </div>
   );
+};
+
+const formatFilterDate = (value) => {
+  const date = moment(value, "YYYY-MM-DD", true);
+  return date.isValid() ? date.format("DD MMM YYYY") : "";
+};
+
+const describeRange = (dateFrom, dateTo) => {
+  let from = formatFilterDate(dateFrom);
+  let to = formatFilterDate(dateTo);
+  if (from && to && from !== to) {
+    if (dateFrom > dateTo) [from, to] = [to, from];
+    return `between ${from} and ${to}`;
+  }
+  const day = from || to;
+  return day ? `on ${day}` : "";
 };
 
 export const FilteredAccountTotals = ({
@@ -72,28 +114,35 @@ export const FilteredAccountTotals = ({
   debit = 0,
   credit = 0,
   count = 0,
+  dateFrom = "",
+  dateTo = "",
 }) => {
   if (!show) return null;
 
+  const range = describeRange(dateFrom, dateTo);
+
   return (
-    <div className="flex items-center gap-4 rounded-lg border border-gray-200 bg-gray-50 px-4 py-2 text-sm shadow-sm dark:border-gray-600 dark:bg-gray-800">
-      <div>
-        <p className="text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-300">
-          Filtered
-        </p>
-        <p className="text-xs text-gray-500 dark:text-gray-300">
+    <div className="mt-4 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 rounded-md border border-gray-200 bg-gray-50 px-4 py-2 text-[13px] text-gray-600 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-300">
+      <p>
+        <span className="font-semibold text-gray-900 dark:text-white">
           {count} transaction{count === 1 ? "" : "s"}
-        </p>
-      </div>
-      <div className="h-8 w-px bg-gray-200 dark:bg-gray-600" />
-      <div>
-        <p className="text-xs text-gray-500 dark:text-gray-300">Debit</p>
-        <p className="font-semibold text-red-500">{debit}</p>
-      </div>
-      <div>
-        <p className="text-xs text-gray-500 dark:text-gray-300">Credit</p>
-        <p className="font-semibold text-green-600">{credit}</p>
-      </div>
+        </span>
+        {range && ` ${range}`}
+      </p>
+      <p className="flex gap-5">
+        <span>
+          Debit{" "}
+          <span className="font-semibold text-red-600 dark:text-red-400">
+            {debit}
+          </span>
+        </span>
+        <span>
+          Credit{" "}
+          <span className="font-semibold text-green-700 dark:text-green-400">
+            {credit}
+          </span>
+        </span>
+      </p>
     </div>
   );
 };

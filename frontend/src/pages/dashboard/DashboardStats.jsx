@@ -851,7 +851,7 @@ const DashboardStats = () => {
           aria-hidden="true"
           className="fixed top-0 right-0 left-0 z-50 flex justify-center items-center w-full min-h-screen bg-gray-800 bg-opacity-50"
         >
-          <div className="relative py-4 px-3 max-w-7xl max-h-[90vh] overflow-y-auto bg-white rounded-md shadow dark:bg-gray-700">
+          <div className="relative w-full mx-4 py-4 px-3 max-w-7xl max-h-[90vh] overflow-y-auto bg-white rounded-md shadow dark:bg-gray-700">
             {/* ------------- HEADER ------------- */}
             <div className="flex items-center justify-between p-2 md:p-2 border-b rounded-t dark:border-gray-600">
               <h3 className="text-xl font-semibold text-gray-900 dark:text-white">
@@ -963,7 +963,7 @@ const DashboardStats = () => {
               </div>
               <div className="h-[40vh] scrollable-content overflow-y-auto">
                 {transactionLoading ? (
-                  <div className="min-h-screen flex justify-center items-center">
+                  <div className="h-full flex justify-center items-center">
                     <div
                       className="animate-spin inline-block w-9 h-9 border-[3px] border-current border-t-transparent text-gray-700 dark:text-gray-100 rounded-full "
                       role="status"

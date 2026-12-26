@@ -1,6 +1,6 @@
 import express from "express";
-import { listEntriesHandler, LedgerType } from "../../services/AccountLedgerService.js";
-import { superAdminAndAdminOnly } from "../../middleware/Auth.js";
+import { listEntriesHandler, LedgerType, statementPdfHandler } from "../../services/AccountLedgerService.js";
+import { superAdminAndAdminOnly, superAdminOnly } from "../../middleware/Auth.js";
 import {
   createPictureOrder,
   deletePictureOrderById,
@@ -53,6 +53,12 @@ pictureRouter.get(
   "/getPictureAccountTransactions/:id",
   superAdminAndAdminOnly,
   listEntriesHandler(LedgerType.PICTURES)
+);
+
+pictureRouter.get(
+  "/getPictureStatementPdf/:id",
+  superAdminOnly,
+  statementPdfHandler(LedgerType.PICTURES)
 );
 
 export default pictureRouter;

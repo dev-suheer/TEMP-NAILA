@@ -222,21 +222,23 @@ const OtherAccountsDetails = () => {
             </button>
           </div>
 
-          <div className="flex flex-wrap justify-end gap-3">
-            <FilteredAccountTotals
-              show={isFilterApplied}
-              debit={filteredTotals.debit}
-              credit={filteredTotals.credit}
-              count={filteredTransactions.length}
-            />
-            <AccountFilters
-              filters={filters}
-              onChange={setFilters}
-              onSearch={handleFiltersSearch}
-              onReset={handleResetFilters}
-            />
-          </div>
+          <AccountFilters
+            filters={filters}
+            onChange={setFilters}
+            onSearch={handleFiltersSearch}
+            onReset={handleResetFilters}
+            active={isFilterApplied}
+          />
         </div>
+
+        <FilteredAccountTotals
+          show={isFilterApplied}
+          debit={filteredTotals.debit}
+          credit={filteredTotals.credit}
+          count={filteredTransactions.length}
+          dateFrom={appliedFilters.dateFrom}
+          dateTo={appliedFilters.dateTo}
+        />
 
         {loading.getById ? (
           <PageLoader />

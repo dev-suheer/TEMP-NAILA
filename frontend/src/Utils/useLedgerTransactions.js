@@ -105,6 +105,7 @@ const useLedgerTransactions = (type, id) => {
     applyFilters,
     resetFilters,
     reload,
+    appliedFilters: { dateFrom, dateTo },
     isFilterApplied: Boolean(dateFrom || dateTo),
   };
 };
