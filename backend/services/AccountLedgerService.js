@@ -23,10 +23,7 @@ export const LedgerType = {
   EMPLOYEES: "employees",
 };
 
-//HOW ONE ENTRY MOVES THE ACCOUNT BALANCE, AS effect(row) IN JS AND effectExpr IN AN AGGREGATION. A null AMOUNT COUNTS AS 0.
-//SAME FORMULAS AS THE ACCOUNT TOTALS: BUYERS debit - credit (utils/buyers.js), THE OTHER ACCOUNTS credit - debit
-//(utils/accounting.js), EMPLOYEES credit - debit (EmployController). EMPLOYEE SALARY ROWS DO NOT MOVE THE BALANCE AND
-//HAVE NONE OF THEIR OWN: effect(row) IS null FOR THEM
+
 const amountExpr = (field) => ({ $ifNull: [`$${field}`, 0] });
 const balanceRule = (plus, minus, { skipSalary = false } = {}) => {
   const difference = { $subtract: [amountExpr(plus), amountExpr(minus)] };
@@ -52,8 +49,7 @@ const getLedger = (type) => {
   return ledger;
 };
 
-// Migrated rows are copied verbatim, so fields added to the entry schema later
-// can be missing on old rows. Hydrating applies the schema defaults.
+
 const withDefaults = (txnModel, raw) => (raw ? txnModel.hydrate(raw).toObject() : raw);
 
 const requireSession = (session) => {
@@ -99,10 +95,6 @@ const sumEffects = async (txnModel, rule, match) => {
   return row?.total ?? 0;
 };
 
-//THE LIST ORDER IS { day: -1, seq: -1 } WITH null DAYS LAST, SO A ROW'S BALANCE IS THE SUM OF THE EFFECTS OF IT AND OF
-//EVERY ROW BELOW IT IN THE WHOLE HISTORY. A PAGE (FILTERED OR NOT) IS A CONTIGUOUS SLICE OF THAT ORDER: START FROM THE
-//SUM OF THE ROWS OLDER THAN ITS OLDEST ROW, THEN WALK UP. THE STORED balance IS A SNAPSHOT TAKEN AT SAVE TIME AND IS
-//LEFT AS IT IS
 const addRunningBalances = async (txnModel, rule, account, rows) => {
   if (!rows.length) return;
   const oldest = rows[rows.length - 1];
@@ -160,8 +152,6 @@ export const listEntries = async (type, accountId, { dateFrom, dateTo, page, lim
   };
 };
 
-// Query values can arrive as objects or arrays (?dateFrom[$gt]=x, ?page=1&page=2).
-// Only plain strings are passed on; anything else is dropped as if it were absent.
 const LIST_PARAMS = ["dateFrom", "dateTo", "page", "limit"];
 const stringListParams = (query = {}) =>
   Object.fromEntries(LIST_PARAMS.filter((key) => typeof query[key] === "string").map((key) => [key, query[key]]));
@@ -176,9 +166,7 @@ export const listEntriesHandler = (type) => async (req, res, next) => {
   }
 };
 
-//STATEMENT FOR THE PDF: EVERY ROW OF THE PERIOD OLDEST FIRST, WITH THE BALANCE BEFORE THE PERIOD AS THE OPENING BALANCE.
-//OLDEST FIRST IS THE SCREEN'S ORDER REVERSED ({ day: 1, seq: 1 }, null DAYS FIRST), AND THE OPENING BALANCE IS THE SUM OF
-//EVERY ROW THE SCREEN COUNTS AS OLDER THAN THE PERIOD, SO EACH ROW'S BALANCE MATCHES ITS runningBalance ON THE SCREEN
+
 const PROCESS_CATEGORY_LABELS = { Calender: "Calendar" };
 const statementAccounts = {
   [LedgerType.BUYERS]: { nameField: "name", typeLabel: () => "Buyer" },
@@ -229,7 +217,6 @@ export const getStatement = async (type, accountId, { dateFrom, dateTo } = {}) =
   };
 };
 
-// dateFrom / dateTo for a statement: plain strings only (as for the list), and each one given must be a real YYYY-MM-DD day.
 const isRealDay = (value) => {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
   const date = new Date(`${value}T00:00:00Z`);
@@ -245,7 +232,6 @@ export const readStatementQuery = (query = {}) => {
   return { dateFrom: toRealDay(dateFrom), dateTo: toRealDay(dateTo) };
 };
 
-// Errors before the PDF starts are answered as JSON; once it has started, the download is cut short instead.
 const sendStatement = async (res, loadStatement) => {
   try {
     await sendStatementPdf(res, await loadStatement());
